@@ -8,6 +8,7 @@ struct TodayView: View {
             description: "Habits and daily check-ins will appear here."
         )
         .navigationTitle("Today")
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("today.view")
     }
 }

@@ -2,7 +2,6 @@ import Testing
 
 struct HabitPaletteContrastTests {
     private static let minimumBodyTextContrast = 4.5
-    private static let minimumLargeTextAndIconContrast = 3.0
     private static let backgrounds: [(name: String, pair: PalettePair)] = [
         (name: "background", pair: SemanticPalette.background),
         (name: "surface", pair: SemanticPalette.surface),
@@ -58,8 +57,26 @@ struct HabitPaletteContrastTests {
                 darkRatio >= Self.minimumBodyTextContrast,
                 "Dark \(habitColor.rawValue) on \(bg.name) contrast \(darkRatio) < 4.5"
             )
-            #expect(lightRatio >= Self.minimumLargeTextAndIconContrast)
-            #expect(darkRatio >= Self.minimumLargeTextAndIconContrast)
+        }
+    }
+
+    @Test(arguments: HabitColor.allCases)
+    func habitColorBadgeMeetsWCAGAAContrastInLightAndDark(_ habitColor: HabitColor) {
+        let fg = habitColor.palettePair
+
+        for bg in Self.backgrounds {
+            let lightBadgeBg = fg.light.composited(over: bg.pair.light, alpha: SemanticPalette.badgeFillOpacity)
+            let darkBadgeBg = fg.dark.composited(over: bg.pair.dark, alpha: SemanticPalette.badgeFillOpacity)
+            let lightRatio = fg.light.contrastRatio(with: lightBadgeBg)
+            let darkRatio = fg.dark.contrastRatio(with: darkBadgeBg)
+            #expect(
+                lightRatio >= Self.minimumBodyTextContrast,
+                "Light badge \(habitColor.rawValue) on \(bg.name) contrast \(lightRatio) < 4.5"
+            )
+            #expect(
+                darkRatio >= Self.minimumBodyTextContrast,
+                "Dark badge \(habitColor.rawValue) on \(bg.name) contrast \(darkRatio) < 4.5"
+            )
         }
     }
 }

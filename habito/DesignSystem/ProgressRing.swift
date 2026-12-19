@@ -9,7 +9,7 @@ struct ProgressRing: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var clampedProgress: Double {
-        min(max(progress, 0), 1)
+        progress.isFinite ? min(max(progress, 0), 1) : 0
     }
 
     var body: some View {

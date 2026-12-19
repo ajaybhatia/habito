@@ -39,8 +39,9 @@ nonisolated final class ShellTests: XCTestCase {
 
         // Later increment sections must stay hidden.
         for hiddenTitle in ["Account & Sync", "Reminders & Digest", "Units", "Privacy Lock", "Data"] {
+            let predicate = NSPredicate(format: "label CONTAINS[c] %@", hiddenTitle)
             XCTAssertFalse(
-                app.staticTexts[hiddenTitle].exists,
+                app.staticTexts.containing(predicate).firstMatch.exists,
                 "Unexpected unshipped Settings section '\(hiddenTitle)' is visible"
             )
         }
@@ -123,10 +124,22 @@ nonisolated final class ShellTests: XCTestCase {
 
         XCUIDevice.shared.orientation = .portrait
         XCTAssertTrue(app.navigationBars["Insights"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.otherElements["insights.view"].exists)
 
         XCUIDevice.shared.orientation = .landscapeLeft
         openSection("Settings", in: app)
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 3))
+
+        let licenseRow = app.buttons["settings.about.license"]
+        XCTAssertTrue(licenseRow.waitForExistence(timeout: 3))
+        licenseRow.tap()
+        XCTAssertTrue(app.navigationBars["MIT License"].waitForExistence(timeout: 3))
+
+        openSection("Today", in: app)
+        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.navigationBars["MIT License"].exists, "Detail stack should reset when switching sidebar section")
+
+        XCUIDevice.shared.orientation = .portrait
     }
 
     @MainActor

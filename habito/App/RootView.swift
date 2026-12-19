@@ -26,8 +26,8 @@ struct RootView: View {
                     }
                 } label: {
                     Label(section.title, systemImage: section.systemImage)
-                        .accessibilityIdentifier(section.accessibilityIdentifier)
                 }
+                .accessibilityIdentifier(section.accessibilityIdentifier)
             }
         }
     }
@@ -47,11 +47,12 @@ struct RootView: View {
             NavigationStack {
                 destinationView(for: activeSection)
             }
+            .id(activeSection)
         }
         .navigationSplitViewStyle(.balanced)
     }
 
-    @ContentBuilder
+    @ViewBuilder
     private func destinationView(for section: AppSection) -> some View {
         switch section {
         case .today:

@@ -2,6 +2,13 @@ import Foundation
 import Security
 
 nonisolated enum DeviceIdentifier {
+    enum KeychainLookupResult: Sendable, Equatable {
+        case found(String)
+        case notFound
+        case error(OSStatus)
+    }
+
+    static let defaultsKey = "deviceID"
     private static let defaultService = "com.ajaybhatia.habito.device-id"
     private static let defaultAccount = "install-id"
 
@@ -10,23 +17,54 @@ nonisolated enum DeviceIdentifier {
         account: String = defaultAccount,
         defaults: UserDefaults? = nil
     ) -> String {
-        if let existing = readKeychain(service: service, account: account) {
-            return existing
-        }
-
-        if let mirrored = defaults?.string(forKey: "deviceID"),
-           !mirrored.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            _ = writeKeychain(mirrored, service: service, account: account)
-            return mirrored
-        }
-
-        let created = UUID().uuidString.lowercased()
-        _ = writeKeychain(created, service: service, account: account)
-        defaults?.set(created, forKey: "deviceID")
-        return created
+        loadOrCreate(
+            defaults: defaults,
+            readKeychain: { readKeychain(service: service, account: account) },
+            writeKeychain: { writeKeychain($0, service: service, account: account) }
+        )
     }
 
-    private static func readKeychain(service: String, account: String) -> String? {
+    static func loadOrCreate(
+        defaults: UserDefaults?,
+        readKeychain: () -> KeychainLookupResult,
+        writeKeychain: (String) -> Bool,
+        generateID: () -> String = { UUID().uuidString.lowercased() }
+    ) -> String {
+        let mirroredRaw = defaults?.string(forKey: defaultsKey)
+        let mirrored = mirroredRaw?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let validMirrored = (mirrored?.isEmpty == false) ? mirrored : nil
+
+        switch readKeychain() {
+        case .found(let existing):
+            if defaults?.string(forKey: defaultsKey) != existing {
+                defaults?.set(existing, forKey: defaultsKey)
+            }
+            return existing
+
+        case .notFound:
+            if let validMirrored {
+                if writeKeychain(validMirrored), mirroredRaw != validMirrored {
+                    defaults?.set(validMirrored, forKey: defaultsKey)
+                }
+                return validMirrored
+            }
+
+            let created = generateID()
+            if writeKeychain(created) {
+                defaults?.set(created, forKey: defaultsKey)
+            }
+            return created
+
+        case .error:
+            // Avoid rotating or overwriting persisted state on transient Keychain failures.
+            if let validMirrored {
+                return validMirrored
+            }
+            return generateID()
+        }
+    }
+
+    private static func readKeychain(service: String, account: String) -> KeychainLookupResult {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -36,14 +74,19 @@ nonisolated enum DeviceIdentifier {
         ]
         var result: AnyObject?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess,
-              let data = result as? Data,
-              let value = String(data: data, encoding: .utf8),
+        if status == errSecItemNotFound {
+            return .notFound
+        }
+        guard status == errSecSuccess else {
+            return .error(status)
+        }
+        guard let data = result as? Data,
+              let value = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
               !value.isEmpty
         else {
-            return nil
+            return .error(errSecDecode)
         }
-        return value
+        return .found(value)
     }
 
     private static func writeKeychain(_ value: String, service: String, account: String) -> Bool {
@@ -60,6 +103,9 @@ nonisolated enum DeviceIdentifier {
         let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
         if updateStatus == errSecSuccess {
             return true
+        }
+        guard updateStatus == errSecItemNotFound else {
+            return false
         }
         var addQuery = query
         for (key, val) in attributes {

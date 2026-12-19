@@ -11,9 +11,11 @@ nonisolated struct DayKey: RawRepresentable, Hashable, Comparable, Codable, Send
               components[0].count == 4,
               components[1].count == 2,
               components[2].count == 2,
+              components.allSatisfy({ $0.utf8.allSatisfy { (0x30...0x39).contains($0) } }),
               let year = Int(components[0]),
               let month = Int(components[1]),
               let day = Int(components[2]),
+              year >= 1,
               (1...12).contains(month),
               (1...31).contains(day)
         else {
@@ -29,6 +31,7 @@ nonisolated struct DayKey: RawRepresentable, Hashable, Comparable, Codable, Send
     }
 
     init(year: Int, month: Int, day: Int) {
+        precondition(year >= 1, "DayKey year must be >= 1")
         self.rawValue = String(format: "%04d-%02d-%02d", year, month, day)
     }
 

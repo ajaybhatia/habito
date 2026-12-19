@@ -14,7 +14,7 @@ struct HabitoCheckButton: View {
             Image(systemName: isChecked ? "checkmark.circle.fill" : "circle")
                 .font(.title2)
                 .foregroundStyle(isChecked ? tint : Color(.habitoTextSecondary))
-                .symbolEffect(.bounce, options: .nonRepeating, isActive: isChecked && !reduceMotion)
+                .symbolEffect(.bounce, options: .nonRepeating, value: reduceMotion ? false : isChecked)
                 .frame(minWidth: HabitoMetrics.minTapTarget, minHeight: HabitoMetrics.minTapTarget)
                 .contentShape(.rect)
         }
@@ -35,7 +35,7 @@ struct HabitoBadge: View {
             .foregroundStyle(tint)
             .padding(.horizontal, HabitoSpacing.sm)
             .padding(.vertical, HabitoSpacing.xs)
-            .background(tint.opacity(0.14), in: .capsule)
+            .background(tint.opacity(SemanticPalette.badgeFillOpacity), in: .capsule)
     }
 }
 
@@ -43,8 +43,8 @@ struct HabitoRow<Leading: View, Trailing: View>: View {
     let title: String
     var subtitle: String? = nil
     let accessibilityID: String
-    @ContentBuilder let leading: () -> Leading
-    @ContentBuilder let trailing: () -> Trailing
+    @ViewBuilder let leading: () -> Leading
+    @ViewBuilder let trailing: () -> Trailing
 
     var body: some View {
         HStack(spacing: HabitoSpacing.md) {

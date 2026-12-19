@@ -8,6 +8,7 @@ struct InsightsView: View {
             description: "Streaks and completion rates will appear here once you track habits."
         )
         .navigationTitle("Insights")
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("insights.view")
     }
 }

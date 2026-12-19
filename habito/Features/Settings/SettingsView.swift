@@ -60,7 +60,9 @@ struct SettingsView: View {
                     .frame(minHeight: HabitoMetrics.minTapTarget)
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("settings.about.build")
-                NavigationLink(value: SettingsDestination.license) {
+                NavigationLink {
+                    LicenseView()
+                } label: {
                     LabeledContent("License", value: "MIT")
                 }
                 .frame(minHeight: HabitoMetrics.minTapTarget)
@@ -68,18 +70,8 @@ struct SettingsView: View {
             }
         }
         .navigationTitle("Settings")
-        .navigationDestination(for: SettingsDestination.self) { destination in
-            switch destination {
-            case .license:
-                LicenseView()
-            }
-        }
         .accessibilityIdentifier("settings.view")
     }
-}
-
-private enum SettingsDestination: Hashable {
-    case license
 }
 
 #Preview {

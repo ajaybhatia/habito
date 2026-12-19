@@ -25,6 +25,22 @@ nonisolated struct RGBColor: Sendable, Equatable {
         let l2 = min(relativeLuminance, other.relativeLuminance)
         return (l1 + 0.05) / (l2 + 0.05)
     }
+
+    /// Alpha-composites this color over an opaque background in sRGB space.
+    func composited(over background: RGBColor, alpha: Double) -> RGBColor {
+        let a = min(max(alpha, 0), 1)
+        return RGBColor(
+            red: red * a + background.red * (1 - a),
+            green: green * a + background.green * (1 - a),
+            blue: blue * a + background.blue * (1 - a)
+        )
+    }
+
+    init(red: Double, green: Double, blue: Double) {
+        self.red = red
+        self.green = green
+        self.blue = blue
+    }
 }
 
 nonisolated struct PalettePair: Sendable, Equatable {
@@ -33,6 +49,7 @@ nonisolated struct PalettePair: Sendable, Equatable {
 }
 
 nonisolated enum SemanticPalette {
+    static let badgeFillOpacity: Double = 0.08
     static let background = PalettePair(light: RGBColor(hex: 0xF2F4F4), dark: RGBColor(hex: 0x0E1113))
     static let surface = PalettePair(light: RGBColor(hex: 0xFFFFFF), dark: RGBColor(hex: 0x1A1F22))
     static let textPrimary = PalettePair(light: RGBColor(hex: 0x14181A), dark: RGBColor(hex: 0xF2F5F6))

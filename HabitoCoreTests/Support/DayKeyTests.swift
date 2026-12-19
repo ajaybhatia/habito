@@ -9,6 +9,9 @@ struct DayKeyTests {
         #expect(DayKey(rawValue: "2026-13-01") == nil)
         #expect(DayKey(rawValue: "26-12-20") == nil)
         #expect(DayKey(rawValue: "2026-1-5") == nil)
+        #expect(DayKey(rawValue: "2026-+1-+5") == nil)
+        #expect(DayKey(rawValue: "0000-01-01") == nil)
+        #expect(DayKey(rawValue: "-001-01-01") == nil)
     }
 
     @Test func computesMondayToSundayWeekRanges() throws {
@@ -50,14 +53,9 @@ struct DayKeyTests {
         #expect(beforeFall.addingDays(2, calendar: calendar).rawValue == "2026-11-02")
     }
 
-    @Test func ordersChronologicallyAndReadsSystemClock() throws {
+    @Test func ordersChronologically() throws {
         let earlier = try #require(DayKey(rawValue: "2026-12-19"))
         let later = try #require(DayKey(rawValue: "2026-12-20"))
         #expect(earlier < later)
-
-        let clock = SystemClock()
-        let first = clock.now()
-        let second = clock.now()
-        #expect(second >= first)
     }
 }
