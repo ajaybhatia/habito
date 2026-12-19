@@ -1,0 +1,10 @@
+// Copy this file to Config/Local.xcconfig (gitignored) to override build-time settings.
+// Do not commit secrets or personal team IDs.
+// Leave HABITO_SUPABASE_HOST and HABITO_SUPABASE_ANON_KEY empty for local-only guest mode.
+// Note: .xcconfig treats "//" as a comment, so provide the Supabase hostname without "https://".
+
+DEVELOPMENT_TEAM =
+HABITO_BUNDLE_ID = com.example.habito
+HABITO_APP_GROUP_ID = group.com.example.habito
+HABITO_SUPABASE_HOST =
+HABITO_SUPABASE_ANON_KEY =

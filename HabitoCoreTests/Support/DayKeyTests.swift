@@ -1,0 +1,63 @@
+import Foundation
+import Testing
+
+struct DayKeyTests {
+    @Test func validatesAndRejectsRawStrings() {
+        #expect(DayKey(rawValue: "2026-12-20")?.rawValue == "2026-12-20")
+        #expect(DayKey(rawValue: "2026-02-29") == nil)
+        #expect(DayKey(rawValue: "2024-02-29") != nil)
+        #expect(DayKey(rawValue: "2026-13-01") == nil)
+        #expect(DayKey(rawValue: "26-12-20") == nil)
+        #expect(DayKey(rawValue: "2026-1-5") == nil)
+    }
+
+    @Test func computesMondayToSundayWeekRanges() throws {
+        let timeZone = try #require(TimeZone(identifier: "UTC"))
+        let calendar = DayKey.isoCalendar(timeZone: timeZone)
+
+        // 2026-12-20 is a Sunday; its ISO week is 2026-12-14 (Mon) .. 2026-12-20 (Sun).
+        let sunday = try #require(DayKey(rawValue: "2026-12-20"))
+        #expect(sunday.isoWeekday(calendar: calendar) == 7)
+        #expect(sunday.weekStart(calendar: calendar).rawValue == "2026-12-14")
+        #expect(sunday.weekEnd(calendar: calendar).rawValue == "2026-12-20")
+        #expect(sunday.weekDays(calendar: calendar).map(\.rawValue) == [
+            "2026-12-14",
+            "2026-12-15",
+            "2026-12-16",
+            "2026-12-17",
+            "2026-12-18",
+            "2026-12-19",
+            "2026-12-20",
+        ])
+
+        let monday = try #require(DayKey(rawValue: "2026-12-14"))
+        #expect(monday.isoWeekday(calendar: calendar) == 1)
+        #expect(monday.weekStart(calendar: calendar) == monday)
+    }
+
+    @Test func addsDaysAcrossDSTTransitionsWithoutSkippingDays() throws {
+        let timeZone = try #require(TimeZone(identifier: "America/New_York"))
+        let calendar = DayKey.isoCalendar(timeZone: timeZone)
+
+        // Spring forward: 2026-03-08 (23-hour day)
+        let beforeSpring = try #require(DayKey(rawValue: "2026-03-07"))
+        #expect(beforeSpring.addingDays(1, calendar: calendar).rawValue == "2026-03-08")
+        #expect(beforeSpring.addingDays(2, calendar: calendar).rawValue == "2026-03-09")
+
+        // Fall back: 2026-11-01 (25-hour day)
+        let beforeFall = try #require(DayKey(rawValue: "2026-10-31"))
+        #expect(beforeFall.addingDays(1, calendar: calendar).rawValue == "2026-11-01")
+        #expect(beforeFall.addingDays(2, calendar: calendar).rawValue == "2026-11-02")
+    }
+
+    @Test func ordersChronologicallyAndReadsSystemClock() throws {
+        let earlier = try #require(DayKey(rawValue: "2026-12-19"))
+        let later = try #require(DayKey(rawValue: "2026-12-20"))
+        #expect(earlier < later)
+
+        let clock = SystemClock()
+        let first = clock.now()
+        let second = clock.now()
+        #expect(second >= first)
+    }
+}

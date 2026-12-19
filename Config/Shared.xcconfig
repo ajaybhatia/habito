@@ -1,0 +1,10 @@
+// Shared build configuration defaults for Habito.
+// Override locally in Config/Local.xcconfig (gitignored).
+
+DEVELOPMENT_TEAM =
+HABITO_BUNDLE_ID = com.ajaybhatia.habito
+HABITO_APP_GROUP_ID = group.com.ajaybhatia.habito
+HABITO_SUPABASE_HOST =
+HABITO_SUPABASE_ANON_KEY =
+
+#include? "Local.xcconfig"
