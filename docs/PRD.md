@@ -1,7 +1,7 @@
 # Habito — local-first habit & health tracker (v1)
 
 Status: approved at launch gate G-01 (2026-12-20)
-Tracking issue: GitHub tracking issue in `github.com/ajaybhatia/habito` (created when the plan is published after launch approval); local mirror `.xtremeflow/habito-v1/tickets/`
+Tracking issue: #1 — https://github.com/ajaybhatia/habito/issues/1 (local mirror `.xtremeflow/habito-v1/tickets/`)
 
 ## Problem and goal
 
