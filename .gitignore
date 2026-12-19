@@ -1,0 +1,16 @@
+# Local build overrides (may contain team id and Supabase keys)
+Config/Local.xcconfig
+
+# Xcode user state and build outputs
+xcuserdata/
+DerivedData/
+build/
+*.xcresult
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# macOS
+.DS_Store
