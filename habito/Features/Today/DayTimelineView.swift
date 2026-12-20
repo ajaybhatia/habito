@@ -6,6 +6,7 @@ struct DayTimelineView: View {
     let dayKey: DayKey
     let today: DayKey
     let calendar: Calendar
+    let emptyStateIdentifier: String?
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.appEnvironment) private var appEnvironment
@@ -26,11 +27,13 @@ struct DayTimelineView: View {
     init(
         dayKey: DayKey,
         today: DayKey = DayKey.dayKey(for: Date()),
-        calendar: Calendar = DayKey.isoCalendar()
+        calendar: Calendar = DayKey.isoCalendar(),
+        emptyStateIdentifier: String? = nil
     ) {
         self.dayKey = dayKey
         self.today = today
         self.calendar = calendar
+        self.emptyStateIdentifier = emptyStateIdentifier
 
         let weekStartRaw = dayKey.weekStart(calendar: calendar).rawValue
         let weekEndRaw = dayKey.weekEnd(calendar: calendar).rawValue
@@ -128,7 +131,7 @@ struct DayTimelineView: View {
 
         Group {
             if dueHabits.isEmpty {
-                HabitoEmptyState(
+                let emptyState = HabitoEmptyState(
                     title: "Nothing Due",
                     systemImage: "calendar",
                     description: dayKey == today
@@ -137,6 +140,11 @@ struct DayTimelineView: View {
                             ? "No habits are scheduled for \(InsightFormatting.formattedDay(dayKey, calendar: calendar))."
                             : "No habits were scheduled for \(InsightFormatting.formattedDay(dayKey, calendar: calendar))."
                 )
+                if let emptyStateIdentifier {
+                    emptyState.accessibilityIdentifier(emptyStateIdentifier)
+                } else {
+                    emptyState
+                }
             } else {
                 List {
                     Section {

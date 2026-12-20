@@ -17,12 +17,21 @@ nonisolated enum AppGroup {
 
     static func storeLocation(
         for appGroupID: String,
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        allowFallback: Bool = {
+            #if DEBUG
+            true
+            #else
+            false
+            #endif
+        }()
     ) -> (url: URL, usedAppGroup: Bool)? {
         if let groupURL = fileManager.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) {
             return (groupURL.appendingPathComponent(storeFileName, isDirectory: false), true)
         }
-        guard let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+        guard allowFallback,
+              let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        else {
             return nil
         }
         let fallbackURL = appSupport

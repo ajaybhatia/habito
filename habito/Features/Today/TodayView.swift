@@ -43,6 +43,14 @@ struct TodayView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink {
+                    HistoryView()
+                } label: {
+                    Label("History", systemImage: "calendar")
+                }
+                .accessibilityIdentifier("today.history")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
                     habitsDestination()
                 } label: {
                     Label("Habits", systemImage: "list.bullet")
