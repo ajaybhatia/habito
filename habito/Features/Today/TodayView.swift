@@ -78,13 +78,7 @@ struct TodayView: View {
 
     @ViewBuilder
     private func habitsDestination() -> some View {
-        // WIRE-ON-MERGE: HabitsView(today: today)
-        ContentUnavailableView(
-            "Habits",
-            systemImage: "list.bullet",
-            description: Text("Habit management will appear here.")
-        )
-        .navigationTitle("Habits")
+        HabitsView(today: today)
     }
 
     private func createFromTemplate(_ template: StarterTemplate) {
