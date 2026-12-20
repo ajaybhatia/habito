@@ -34,10 +34,10 @@ struct TodayEmptyStateView: View {
                 }
             }
             .padding(HabitoSpacing.lg)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("today.empty")
         }
         .background(Color(.habitoBackground))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("today.empty")
     }
 
     private func templateButton(for template: StarterTemplate) -> some View {

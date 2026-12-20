@@ -235,9 +235,13 @@ nonisolated final class TodayQATests: XCTestCase {
         XCTAssertTrue(element("today.noteSheet.count", in: app).label.contains("280 of 280"))
         XCTAssertFalse(element("today.noteSheet.error", in: app).exists)
         app.buttons["today.noteSheet.save"].tap()
-        XCTAssertTrue(noteDisplay.waitForExistence(timeout: 3))
-        XCTAssertTrue(noteDisplay.label.hasPrefix("aaaa"))
-        XCTAssertTrue(noteDisplay.label.hasSuffix("bbbb"))
+        let updatedNotePredicate = NSPredicate(format: "exists == true AND label BEGINSWITH %@ AND label ENDSWITH %@", "aaaa", "bbbb")
+        let updatedNoteExpectation = XCTNSPredicateExpectation(predicate: updatedNotePredicate, object: noteDisplay)
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [updatedNoteExpectation], timeout: 3),
+            .completed,
+            "Saved 280-char CRLF-normalized note did not appear (got: '\(noteDisplay.label)')"
+        )
 
         // 3. 281-char input must show inline error, reject Save, and preserve prior 280-char note on Cancel
         let over281 = String(repeating: "z", count: 281)

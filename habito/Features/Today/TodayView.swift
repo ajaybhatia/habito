@@ -46,6 +46,7 @@ struct TodayView: View {
                     HistoryView()
                 } label: {
                     Label("History", systemImage: "calendar")
+                        .frame(minWidth: HabitoMetrics.minTapTarget, minHeight: HabitoMetrics.minTapTarget)
                 }
                 .accessibilityIdentifier("today.history")
             }
@@ -54,6 +55,7 @@ struct TodayView: View {
                     habitsDestination()
                 } label: {
                     Label("Habits", systemImage: "list.bullet")
+                        .frame(minWidth: HabitoMetrics.minTapTarget, minHeight: HabitoMetrics.minTapTarget)
                 }
                 .accessibilityIdentifier("today.habits")
             }
