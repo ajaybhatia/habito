@@ -99,13 +99,15 @@ enum HabitoPerfSeeder {
         clock: any Clock = SystemClock(),
         calendar: Calendar = DayKey.isoCalendar()
     ) throws {
-        guard arguments.contains(seedFlag) else { return }
+        let shouldReset = arguments.contains(resetFlag)
+        let shouldSeed = arguments.contains(seedFlag)
+        guard shouldReset || shouldSeed else { return }
         try seed(
             in: context,
             deviceID: deviceID,
-            habitCount: habitCount,
+            habitCount: shouldSeed ? habitCount : 0,
             checkInCount: checkInCount,
-            resetExisting: arguments.contains(resetFlag),
+            resetExisting: shouldReset,
             clock: clock,
             calendar: calendar
         )
