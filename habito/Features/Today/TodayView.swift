@@ -1,15 +1,102 @@
+import Foundation
+import SwiftData
 import SwiftUI
 
 struct TodayView: View {
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.appEnvironment) private var appEnvironment
+    @Environment(\.scenePhase) private var scenePhase
+
+    @Query(filter: #Predicate<Habit> { $0.deletedAt == nil })
+    private var activeHabits: [Habit]
+
+    @State private var today = DayKey.dayKey(for: Date(), calendar: DayKey.isoCalendar())
+    @State private var showHabits = false
+    @State private var errorMessage: String?
+    @State private var successHapticTrigger = 0
+
+    private var deviceID: String {
+        DeviceIdentifier.loadOrCreate(defaults: AppGroup.userDefaults(for: appEnvironment.appGroupID))
+    }
+
     var body: some View {
-        HabitoEmptyState(
-            title: "No Habits Yet",
-            systemImage: "checkmark.circle",
-            description: "Habits and daily check-ins will appear here."
-        )
+        Group {
+            if activeHabits.isEmpty {
+                TodayEmptyStateView(
+                    onAddHabit: { showHabits = true },
+                    onSelectTemplate: createFromTemplate
+                )
+            } else {
+                DayTimelineView(dayKey: today, today: today)
+            }
+        }
+        .background(Color(.habitoBackground))
         .navigationTitle("Today")
+        .navigationDestination(isPresented: $showHabits) {
+            habitsDestination()
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    habitsDestination()
+                } label: {
+                    Label("Habits", systemImage: "list.bullet")
+                }
+                .accessibilityIdentifier("today.habits")
+            }
+        }
+        .sensoryFeedback(.success, trigger: successHapticTrigger)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                refreshToday()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            refreshToday()
+        }
+        .alert(
+            "Could Not Create Habit",
+            isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {
+                errorMessage = nil
+            }
+        } message: {
+            Text(errorMessage ?? "")
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("today.view")
+    }
+
+    @ViewBuilder
+    private func habitsDestination() -> some View {
+        // WIRE-ON-MERGE: HabitsView(today: today)
+        ContentUnavailableView(
+            "Habits",
+            systemImage: "list.bullet",
+            description: Text("Habit management will appear here.")
+        )
+        .navigationTitle("Habits")
+    }
+
+    private func createFromTemplate(_ template: StarterTemplate) {
+        let repository = HabitRepository(context: modelContext, deviceID: deviceID)
+        do {
+            try repository.createHabit(template.draft)
+            successHapticTrigger += 1
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func refreshToday() {
+        let latest = DayKey.dayKey(for: Date(), calendar: DayKey.isoCalendar())
+        if latest != today {
+            today = latest
+        }
     }
 }
 
@@ -17,4 +104,5 @@ struct TodayView: View {
     NavigationStack {
         TodayView()
     }
+    .modelContainer(for: HabitoSchemaV1.models, inMemory: true)
 }
