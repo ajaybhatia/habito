@@ -90,7 +90,6 @@ struct StoreAndPerfTests {
         let totalMs = ms(t3 - t0)
         let summary = "PERF_TODAY_QUERY_MS total=\(String(format: "%.3f", totalMs)) fetchHabits=\(String(format: "%.3f", fetchHabitsMs)) fetchCheckIns=\(String(format: "%.3f", fetchCheckInsMs)) mapAndFilter=\(String(format: "%.3f", mapAndFilterMs)) habits=\(habits.count) due=\(due.count) todayCheckIns=\(todayCheckIns.count)"
         Attachment.record(summary, named: "today-query-timing.txt")
-        print(summary)
 
         #expect(!due.isEmpty)
         #expect(!todayCheckIns.isEmpty)

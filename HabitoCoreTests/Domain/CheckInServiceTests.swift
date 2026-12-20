@@ -2,18 +2,6 @@ import Foundation
 import SwiftData
 import Testing
 
-private final class FixedStepClock: Clock, @unchecked Sendable {
-    var current: Date
-
-    init(_ date: Date) {
-        self.current = date
-    }
-
-    func now() -> Date {
-        current
-    }
-}
-
 struct CheckInServiceTests {
     private let utc = TimeZone(identifier: "UTC")!
 
@@ -21,7 +9,7 @@ struct CheckInServiceTests {
         let store = try HabitoStore.makeContainer(appGroupID: "group.test.binary", inMemory: true)
         let ctx = store.container.mainContext
         let t1 = Date(timeIntervalSince1970: 1_797_700_000)
-        let clock = FixedStepClock(t1)
+        let clock = TestClock(t1)
         let calendar = DayKey.isoCalendar(timeZone: utc)
         let today = DayKey.dayKey(for: t1, calendar: calendar)
 
@@ -54,7 +42,7 @@ struct CheckInServiceTests {
         let store = try HabitoStore.makeContainer(appGroupID: "group.test.qty", inMemory: true)
         let ctx = store.container.mainContext
         let t1 = Date(timeIntervalSince1970: 1_797_700_000)
-        let clock = FixedStepClock(t1)
+        let clock = TestClock(t1)
         let calendar = DayKey.isoCalendar(timeZone: utc)
         let today = DayKey.dayKey(for: t1, calendar: calendar)
 
@@ -92,7 +80,7 @@ struct CheckInServiceTests {
         let store = try HabitoStore.makeContainer(appGroupID: "group.test.quit", inMemory: true)
         let ctx = store.container.mainContext
         let t1 = Date(timeIntervalSince1970: 1_797_700_000)
-        let clock = FixedStepClock(t1)
+        let clock = TestClock(t1)
         let calendar = DayKey.isoCalendar(timeZone: utc)
         let today = DayKey.dayKey(for: t1, calendar: calendar)
 
@@ -116,7 +104,7 @@ struct CheckInServiceTests {
         let store = try HabitoStore.makeContainer(appGroupID: "group.test.routine", inMemory: true)
         let ctx = store.container.mainContext
         let t1 = Date(timeIntervalSince1970: 1_797_700_000)
-        let clock = FixedStepClock(t1)
+        let clock = TestClock(t1)
         let calendar = DayKey.isoCalendar(timeZone: utc)
         let today = DayKey.dayKey(for: t1, calendar: calendar)
         let yesterday = today.addingDays(-1, calendar: calendar)
@@ -145,7 +133,7 @@ struct CheckInServiceTests {
         let store = try HabitoStore.makeContainer(appGroupID: "group.test.notes", inMemory: true)
         let ctx = store.container.mainContext
         let t1 = Date(timeIntervalSince1970: 1_797_700_000)
-        let clock = FixedStepClock(t1)
+        let clock = TestClock(t1)
         let calendar = DayKey.isoCalendar(timeZone: utc)
         let today = DayKey.dayKey(for: t1, calendar: calendar)
 
@@ -175,7 +163,7 @@ struct CheckInServiceTests {
         let store = try HabitoStore.makeContainer(appGroupID: "group.test.future", inMemory: true)
         let ctx = store.container.mainContext
         let t1 = Date(timeIntervalSince1970: 1_797_700_000)
-        let clock = FixedStepClock(t1)
+        let clock = TestClock(t1)
         let calendar = DayKey.isoCalendar(timeZone: utc)
         let today = DayKey.dayKey(for: t1, calendar: calendar)
         let tomorrow = today.addingDays(1, calendar: calendar)
@@ -199,5 +187,60 @@ struct CheckInServiceTests {
 
         #expect((try service.toggleBinary(habitID: binary.id, on: yesterday)).deletedAt == nil)
         #expect(try service.checkIns(on: tomorrow).isEmpty)
+    }
+
+    @Test func zeroQuantityUpdatesDoNotRetombstoneCleanDeletedRow() throws {
+        let store = try HabitoStore.makeContainer(appGroupID: "group.test.qtyclean", inMemory: true)
+        let ctx = store.container.mainContext
+        let t1 = Date(timeIntervalSince1970: 1_797_700_000)
+        let t2 = t1.addingTimeInterval(60)
+        let clock = TestClock(t1)
+        let calendar = DayKey.isoCalendar(timeZone: utc)
+        let today = DayKey.dayKey(for: t1, calendar: calendar)
+
+        let repo = HabitRepository(context: ctx, clock: clock, deviceID: "dev-1")
+        let service = CheckInService(context: ctx, clock: clock, deviceID: "dev-1") { calendar }
+        let qty = try repo.createHabit(
+            HabitDraft(name: "Water", kind: .quantity, quantityTarget: 500, quantityUnit: "ml", quantityIncrement: 250)
+        )
+
+        let row = try #require(try service.setQuantity(habitID: qty.id, on: today, add: 250))
+        _ = try service.setQuantity(habitID: qty.id, on: today, exact: 0)
+        row.updatedAt = t1
+        row.deletedAt = t1
+        row.modifiedByDeviceID = "remote-dev"
+        row.isDirty = false
+        try ctx.save()
+
+        clock.current = t2
+        #expect(try service.setQuantity(habitID: qty.id, on: today, add: -250) == nil)
+        #expect(try service.setQuantity(habitID: qty.id, on: today, add: 0) == nil)
+        #expect(try service.setQuantity(habitID: qty.id, on: today, exact: 0) == nil)
+        #expect(row.deletedAt == t1)
+        #expect(row.updatedAt == t1)
+        #expect(row.modifiedByDeviceID == "remote-dev")
+        #expect(!row.isDirty)
+    }
+
+    @Test func quantityAccumulationOverflowThrowsWithoutCorruptingStoredValue() throws {
+        let store = try HabitoStore.makeContainer(appGroupID: "group.test.qtyoverflow", inMemory: true)
+        let ctx = store.container.mainContext
+        let t1 = Date(timeIntervalSince1970: 1_797_700_000)
+        let clock = TestClock(t1)
+        let calendar = DayKey.isoCalendar(timeZone: utc)
+        let today = DayKey.dayKey(for: t1, calendar: calendar)
+
+        let repo = HabitRepository(context: ctx, clock: clock, deviceID: "dev-1")
+        let service = CheckInService(context: ctx, clock: clock, deviceID: "dev-1") { calendar }
+        let qty = try repo.createHabit(
+            HabitDraft(name: "Steps", kind: .quantity, quantityTarget: 10, quantityUnit: "x", quantityIncrement: 1)
+        )
+
+        let row = try #require(try service.setQuantity(habitID: qty.id, on: today, exact: .greatestFiniteMagnitude))
+        #expect(throws: ValidationError.invalidQuantityValue) {
+            try service.setQuantity(habitID: qty.id, on: today, add: .greatestFiniteMagnitude)
+        }
+        #expect(row.value == .greatestFiniteMagnitude)
+        #expect(row.value?.isFinite == true)
     }
 }

@@ -201,7 +201,7 @@ enum HabitoSchemaV1: VersionedSchema {
 
     @Model
     final class HabitCheckIn: SyncRecord {
-        #Index<HabitCheckIn>([\.habitID, \.dayKey], [\.dayKey])
+        #Index<HabitCheckIn>([\.id], [\.habitID, \.dayKey], [\.dayKey])
 
         var id: UUID
         var habitID: UUID
@@ -265,7 +265,7 @@ enum HabitoSchemaV1: VersionedSchema {
 
     @Model
     final class RoutineStepCheckIn: SyncRecord {
-        #Index<RoutineStepCheckIn>([\.habitID, \.dayKey], [\.dayKey])
+        #Index<RoutineStepCheckIn>([\.id], [\.stepID], [\.habitID, \.dayKey], [\.dayKey])
 
         var id: UUID
         var habitID: UUID

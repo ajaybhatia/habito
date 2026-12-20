@@ -58,6 +58,34 @@ struct ValidationTests {
         #expect(throws: ValidationError.invalidQuitState) { try HabitValidator.validateQuitState(Self.secret) }
     }
 
+    @Test func rejectsControlBidiEmbeddedNewlinesAndCombiningMarkDoSWhileAllowingEmojiAndDevanagari() throws {
+        let combiningDoS = "a" + String(repeating: "\u{0301}", count: 100_000)
+        #expect(throws: ValidationError.habitNameTooLong) { try HabitValidator.validateHabitName(combiningDoS) }
+        #expect(throws: ValidationError.noteTooLong) { try HabitValidator.validateNote(combiningDoS) }
+
+        #expect(throws: ValidationError.invalidCharacters) { try HabitValidator.validateHabitName("Run\u{0000}now") }
+        #expect(throws: ValidationError.invalidCharacters) { try HabitValidator.validateHabitName("\u{FEFF}Run") }
+        #expect(throws: ValidationError.invalidCharacters) { try HabitValidator.validateHabitName("Run\u{202E}txt") }
+        #expect(throws: ValidationError.invalidCharacters) { try HabitValidator.validateHabitName("Line1\nLine2") }
+        #expect(throws: ValidationError.invalidCharacters) { try HabitValidator.validateGroupName("Group\nTwo") }
+        #expect(throws: ValidationError.invalidCharacters) { try HabitValidator.validateStepTitle("Step\nTwo") }
+        #expect(throws: ValidationError.invalidCharacters) { try HabitValidator.validateQuantity(target: 1, unit: "m\nl", increment: 1) }
+
+        // Notes permit '\n' but still reject NUL, BOM, and bidi overrides/isolates.
+        #expect((try? HabitValidator.validateNote("Line 1\nLine 2")) == "Line 1\nLine 2")
+        #expect(throws: ValidationError.invalidCharacters) { try HabitValidator.validateNote("Note\u{0000}") }
+        #expect(throws: ValidationError.invalidCharacters) { try HabitValidator.validateNote("Note\u{2066}x\u{2069}") }
+
+        // Valid emoji ZWJ sequences and Hindi/Devanagari pass.
+        #expect((try? HabitValidator.validateHabitName("सुबह की सैर 🧘🏽‍♂️")) == "सुबह की सैर 🧘🏽‍♂️")
+        #expect((try? HabitValidator.validateQuantity(target: 2, unit: "कटोरी", increment: 1))?.unit == "कटोरी")
+
+        // JSONDecoder also rejects out-of-range year strings before they reach validators.
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(DayKey.self, from: Data("\"99999-01-01\"".utf8))
+        }
+    }
+
     @Test func failedRepositoryWritesLeaveStoreEmpty() throws {
         let store = try HabitoStore.makeContainer(appGroupID: "group.test.validation", inMemory: true)
         let repo = HabitRepository(context: store.container.mainContext, deviceID: "dev-1")
@@ -86,7 +114,8 @@ struct ValidationTests {
             .quantityUnitEmpty, .quantityUnitTooLong, .weekdaysEmpty, .invalidWeekday,
             .invalidTimesPerWeek, .routineRequiresStep, .tooManyRoutineSteps,
             .stepTitleEmpty, .stepTitleTooLong, .groupNameEmpty, .groupNameTooLong,
-            .noteTooLong, .futureDate, .invalidQuitState, .invalidHabitKind, .invalidReorderIDs,
+            .noteTooLong, .invalidCharacters, .futureDate, .invalidDayKey,
+            .invalidQuitState, .invalidHabitKind, .invalidReorderIDs, .stepsManagedSeparately,
         ]
         for error in allValidation {
             let message = error.localizedDescription

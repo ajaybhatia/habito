@@ -15,12 +15,20 @@ nonisolated enum AppGroup {
         return appSupport.appendingPathComponent("Habito", isDirectory: true)
     }
 
-    static func storeURL(
+    static func storeLocation(
         for appGroupID: String,
         fileManager: FileManager = .default
-    ) -> URL {
-        containerURL(for: appGroupID, fileManager: fileManager)
+    ) -> (url: URL, usedAppGroup: Bool)? {
+        if let groupURL = fileManager.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) {
+            return (groupURL.appendingPathComponent(storeFileName, isDirectory: false), true)
+        }
+        guard let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        let fallbackURL = appSupport
+            .appendingPathComponent("Habito", isDirectory: true)
             .appendingPathComponent(storeFileName, isDirectory: false)
+        return (fallbackURL, false)
     }
 
     static func userDefaults(for appGroupID: String) -> UserDefaults {

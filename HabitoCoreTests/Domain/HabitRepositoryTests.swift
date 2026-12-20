@@ -2,18 +2,6 @@ import Foundation
 import SwiftData
 import Testing
 
-private final class MutableTestClock: Clock, @unchecked Sendable {
-    var current: Date
-
-    init(_ date: Date) {
-        self.current = date
-    }
-
-    func now() -> Date {
-        current
-    }
-}
-
 struct HabitRepositoryTests {
     private let utc = TimeZone(identifier: "UTC")!
 
@@ -24,7 +12,7 @@ struct HabitRepositoryTests {
         let storeURL = dir.appendingPathComponent("Habito.store")
 
         let t1 = Date(timeIntervalSince1970: 1_797_700_000)
-        let clock = MutableTestClock(t1)
+        let clock = TestClock(t1)
         let deviceID = "device-alpha"
 
         do {
@@ -59,7 +47,7 @@ struct HabitRepositoryTests {
         let ctx = store.container.mainContext
         let t1 = Date(timeIntervalSince1970: 1_797_700_000)
         let t2 = t1.addingTimeInterval(600)
-        let clock = MutableTestClock(t1)
+        let clock = TestClock(t1)
         let day = DayKey.dayKey(for: t1, calendar: DayKey.isoCalendar(timeZone: utc))
 
         let repo = HabitRepository(context: ctx, clock: clock, deviceID: "dev-1")
@@ -112,7 +100,7 @@ struct HabitRepositoryTests {
         let ctx = store.container.mainContext
         let t1 = Date(timeIntervalSince1970: 1_797_700_000) // Saturday 2026-12-19 UTC
         let t2 = t1.addingTimeInterval(300)
-        let clock = MutableTestClock(t1)
+        let clock = TestClock(t1)
         let calendar = DayKey.isoCalendar(timeZone: utc)
         let saturday = DayKey.dayKey(for: t1, calendar: calendar)
 
@@ -146,7 +134,7 @@ struct HabitRepositoryTests {
         let store = try HabitoStore.makeContainer(appGroupID: "group.test.steps", inMemory: true)
         let ctx = store.container.mainContext
         let now = Date(timeIntervalSince1970: 1_797_700_000)
-        let clock = MutableTestClock(now)
+        let clock = TestClock(now)
         let day = DayKey.dayKey(for: now, calendar: DayKey.isoCalendar(timeZone: utc))
 
         let repo = HabitRepository(context: ctx, clock: clock, deviceID: "dev-1")
@@ -180,7 +168,7 @@ struct HabitRepositoryTests {
         let store = try HabitoStore.makeContainer(appGroupID: "group.test.groups", inMemory: true)
         let t1 = Date(timeIntervalSince1970: 1_797_700_000)
         let t2 = t1.addingTimeInterval(120)
-        let clock = MutableTestClock(t1)
+        let clock = TestClock(t1)
         let repo = HabitRepository(context: store.container.mainContext, clock: clock, deviceID: "dev-1")
 
         let g1 = try repo.createGroup(name: "Morning")
@@ -208,5 +196,60 @@ struct HabitRepositoryTests {
         #expect(h1.updatedAt == t2)
         #expect(h1.isDirty)
         #expect(try repo.activeGroups().map(\.id) == [g1.id])
+    }
+
+    @Test func rejectsPartialReorderListsAndUpdateHabitStepsWhenStepsExist() throws {
+        let store = try HabitoStore.makeContainer(appGroupID: "group.test.reorder", inMemory: true)
+        let repo = HabitRepository(context: store.container.mainContext, clock: TestClock(Date(timeIntervalSince1970: 1_797_700_000)), deviceID: "dev-1")
+
+        let g1 = try repo.createGroup(name: "G1")
+        _ = try repo.createGroup(name: "G2")
+        #expect(throws: ValidationError.invalidReorderIDs) {
+            try repo.reorderGroups(orderedIDs: [g1.id])
+        }
+
+        let r1 = try repo.createHabit(HabitDraft(name: "R1", kind: .routine, steps: ["S1", "S2"]))
+        _ = try repo.createHabit(HabitDraft(name: "R2", kind: .binary))
+        #expect(throws: ValidationError.invalidReorderIDs) {
+            try repo.reorderHabits(orderedIDs: [r1.id])
+        }
+
+        let steps = try repo.activeSteps(for: r1.id)
+        #expect(throws: ValidationError.invalidReorderIDs) {
+            try repo.reorderSteps(habitID: r1.id, orderedIDs: [steps[0].id])
+        }
+
+        // Updating a routine that already has active steps must pass steps: nil.
+        #expect(throws: ValidationError.stepsManagedSeparately) {
+            try repo.updateHabit(id: r1.id, with: HabitDraft(name: "R1", kind: .routine, steps: ["New"]))
+        }
+        #expect(try repo.activeSteps(for: r1.id).map(\.title) == ["S1", "S2"])
+    }
+
+    @Test func updateStepRejectsOrphanedStepWhoseHabitWasDeleted() throws {
+        let store = try HabitoStore.makeContainer(appGroupID: "group.test.orphanstep", inMemory: true)
+        let ctx = store.container.mainContext
+        let now = Date(timeIntervalSince1970: 1_797_700_000)
+        let repo = HabitRepository(context: ctx, clock: TestClock(now), deviceID: "dev-1")
+
+        let habit = try repo.createHabit(HabitDraft(name: "R", kind: .routine, steps: ["S1"]))
+        let orphanStep = RoutineStep(
+            habitID: habit.id,
+            title: "Orphan",
+            sortOrder: 1,
+            createdAt: now,
+            updatedAt: now,
+            deletedAt: nil,
+            isDirty: false,
+            modifiedByDeviceID: "remote"
+        )
+        ctx.insert(orphanStep)
+        habit.deletedAt = now
+        try ctx.save()
+
+        #expect(throws: StoreError.notFound) {
+            try repo.updateStep(stepID: orphanStep.id, title: "Renamed")
+        }
+        #expect(orphanStep.title == "Orphan")
     }
 }

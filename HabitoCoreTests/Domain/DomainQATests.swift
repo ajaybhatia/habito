@@ -2,18 +2,6 @@ import Foundation
 import SwiftData
 import Testing
 
-private final class QAClock: Clock, @unchecked Sendable {
-    var current: Date
-
-    init(_ date: Date) {
-        self.current = date
-    }
-
-    func now() -> Date {
-        current
-    }
-}
-
 private nonisolated final class FakeAppGroupFileManager: FileManager, @unchecked Sendable {
     private let groupURL: URL?
     var recordedProtections: [String: FileProtectionType] = [:]
@@ -175,7 +163,7 @@ struct DomainQATests {
     @Test func failedUpdateAndStepMutationsLeaveExistingRecordsUntouched() throws {
         let (container, ctx) = try makeInMemory()
         _ = container
-        let clock = QAClock(t0)
+        let clock = TestClock(t0)
         let repo = HabitRepository(context: ctx, clock: clock, deviceID: "local-dev")
 
         let group = try repo.createGroup(name: "Focus")
@@ -225,7 +213,7 @@ struct DomainQATests {
     @Test func addingFiftyFirstStepIsRejectedWithoutMutatingRoutine() throws {
         let (container, ctx) = try makeInMemory()
         _ = container
-        let clock = QAClock(t0)
+        let clock = TestClock(t0)
         let repo = HabitRepository(context: ctx, clock: clock, deviceID: "dev-1")
 
         let routine = try repo.createHabit(
@@ -255,7 +243,7 @@ struct DomainQATests {
             return tick
         }
 
-        let clock = QAClock(tick)
+        let clock = TestClock(tick)
         let calendar = DayKey.isoCalendar(timeZone: utc)
         let today = DayKey.dayKey(for: tick, calendar: calendar)
         let localDevice = "local-device"
@@ -290,7 +278,7 @@ struct DomainQATests {
 
         markSynced(bin, at: t0); markSynced(qty, at: t0)
         clock.current = advance()
-        try repo.reorderHabits(orderedIDs: [qty.id, bin.id])
+        try repo.reorderHabits(orderedIDs: [qty.id, bin.id, quit.id, routine.id])
         #expect(bin.isDirty && bin.updatedAt == tick && bin.modifiedByDeviceID == localDevice)
         #expect(qty.isDirty && qty.updatedAt == tick && qty.modifiedByDeviceID == localDevice)
 
@@ -389,7 +377,7 @@ struct DomainQATests {
         let storeURL = dir.appendingPathComponent("Habito.store")
         let calendar = DayKey.isoCalendar(timeZone: utc)
         let today = DayKey.dayKey(for: t0, calendar: calendar)
-        let clock = QAClock(t0)
+        let clock = TestClock(t0)
 
         let h1ID: UUID
         let h2ID: UUID
@@ -557,7 +545,7 @@ struct DomainQATests {
     @Test func rejectsDoubleDeletesAlreadyDeletedChildrenAndInvalidGroupReferences() throws {
         let (container, ctx) = try makeInMemory()
         _ = container
-        let clock = QAClock(t0)
+        let clock = TestClock(t0)
         let calendar = DayKey.isoCalendar(timeZone: utc)
         let today = DayKey.dayKey(for: t0, calendar: calendar)
         let repo = HabitRepository(context: ctx, clock: clock, deviceID: "dev-1")
@@ -626,7 +614,7 @@ struct DomainQATests {
     @Test func rejectsInvalidReorderIDsAndNonRoutineAddStep() throws {
         let (container, ctx) = try makeInMemory()
         _ = container
-        let repo = HabitRepository(context: ctx, clock: QAClock(t0), deviceID: "dev-1")
+        let repo = HabitRepository(context: ctx, clock: TestClock(t0), deviceID: "dev-1")
 
         let g1 = try repo.createGroup(name: "G1")
         let g2 = try repo.createGroup(name: "G2")
@@ -659,7 +647,7 @@ struct DomainQATests {
     @Test func convertingHabitKindPreservesCheckInsAndUpdatesQuantityFields() throws {
         let (container, ctx) = try makeInMemory()
         _ = container
-        let clock = QAClock(t0)
+        let clock = TestClock(t0)
         let calendar = DayKey.isoCalendar(timeZone: utc)
         let today = DayKey.dayKey(for: t0, calendar: calendar)
         let repo = HabitRepository(context: ctx, clock: clock, deviceID: "dev-1")
@@ -707,7 +695,7 @@ struct DomainQATests {
     @Test func rejectsCheckInsOnDeletedHabitsWrongKindsAndDeletedSteps() throws {
         let (container, ctx) = try makeInMemory()
         _ = container
-        let clock = QAClock(t0)
+        let clock = TestClock(t0)
         let calendar = DayKey.isoCalendar(timeZone: utc)
         let today = DayKey.dayKey(for: t0, calendar: calendar)
         let repo = HabitRepository(context: ctx, clock: clock, deviceID: "dev-1")
@@ -759,7 +747,7 @@ struct DomainQATests {
     @Test func handlesRepeatedResurrectionWithoutDuplicates() throws {
         let (container, ctx) = try makeInMemory()
         _ = container
-        let clock = QAClock(t0)
+        let clock = TestClock(t0)
         let calendar = DayKey.isoCalendar(timeZone: utc)
         let today = DayKey.dayKey(for: t0, calendar: calendar)
         let repo = HabitRepository(context: ctx, clock: clock, deviceID: "dev-1")
@@ -792,7 +780,7 @@ struct DomainQATests {
     @Test func quantityEdgesNonFiniteZeroAndResurrectionWithNote() throws {
         let (container, ctx) = try makeInMemory()
         _ = container
-        let clock = QAClock(t0)
+        let clock = TestClock(t0)
         let calendar = DayKey.isoCalendar(timeZone: utc)
         let today = DayKey.dayKey(for: t0, calendar: calendar)
         let repo = HabitRepository(context: ctx, clock: clock, deviceID: "dev-1")
@@ -842,7 +830,7 @@ struct DomainQATests {
     @Test func quitRejectsCaseAndWhitespaceVariantsAndPreservesNoteOnSwitch() throws {
         let (container, ctx) = try makeInMemory()
         _ = container
-        let clock = QAClock(t0)
+        let clock = TestClock(t0)
         let calendar = DayKey.isoCalendar(timeZone: utc)
         let today = DayKey.dayKey(for: t0, calendar: calendar)
         let repo = HabitRepository(context: ctx, clock: clock, deviceID: "dev-1")
@@ -869,7 +857,7 @@ struct DomainQATests {
     @Test func routineCompletionTracksStepAdditionsAndDeletionsWithoutDuplicates() throws {
         let (container, ctx) = try makeInMemory()
         _ = container
-        let clock = QAClock(t0)
+        let clock = TestClock(t0)
         let calendar = DayKey.isoCalendar(timeZone: utc)
         let today = DayKey.dayKey(for: t0, calendar: calendar)
         let repo = HabitRepository(context: ctx, clock: clock, deviceID: "dev-1")
@@ -909,7 +897,7 @@ struct DomainQATests {
         _ = container
         // 2026-12-20T23:30:00Z is Sunday in UTC, Monday in Asia/Tokyo (+09:00).
         let instant = Date(timeIntervalSince1970: 1_797_809_400)
-        let clock = QAClock(instant)
+        let clock = TestClock(instant)
         let tokyo = try #require(TimeZone(identifier: "Asia/Tokyo"))
         let tokyoCal = DayKey.isoCalendar(timeZone: tokyo)
         let utcCal = DayKey.isoCalendar(timeZone: utc)
@@ -967,7 +955,7 @@ struct DomainQATests {
     @Test func perfSeederHonorsFlagsAndIsIdempotent() throws {
         let (container, ctx) = try makeInMemory()
         _ = container
-        let clock = QAClock(t0)
+        let clock = TestClock(t0)
         let calendar = DayKey.isoCalendar(timeZone: utc)
 
         // Without flag: no writes.

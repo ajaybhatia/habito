@@ -26,12 +26,9 @@ struct HabitoApp: App {
             #endif
             self.modelContainer = store.container
             self.storeError = nil
-        } catch let error as StoreError {
-            self.modelContainer = nil
-            self.storeError = error
         } catch {
             self.modelContainer = nil
-            self.storeError = .containerCreationFailed
+            self.storeError = (error as? StoreError) ?? .containerCreationFailed
         }
     }
 

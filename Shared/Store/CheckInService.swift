@@ -42,7 +42,7 @@ final class CheckInService {
     @discardableResult
     func toggleBinary(habitID: UUID, on dayKey: DayKey) throws -> HabitCheckIn {
         let now = try validateDateAndNow(dayKey)
-        let habit = try requireActiveHabit(id: habitID)
+        let habit = try StoreHelpers.requireActiveHabit(id: habitID, in: context)
         guard habit.kind == .binary else {
             throw ValidationError.invalidHabitKind
         }
@@ -51,10 +51,10 @@ final class CheckInService {
         if let existing = try fetchCheckIn(id: id) {
             existing.stateRaw = CheckInState.done.rawValue
             if existing.deletedAt == nil {
-                softDelete(existing, at: now)
+                StoreHelpers.softDelete(existing, at: now, deviceID: deviceID)
             } else {
                 existing.deletedAt = nil
-                stamp(existing, at: now)
+                StoreHelpers.stamp(existing, at: now, deviceID: deviceID)
             }
             row = existing
         } else {
@@ -73,7 +73,7 @@ final class CheckInService {
             )
             context.insert(row)
         }
-        try saveOrRollback()
+        try StoreHelpers.saveOrRollback(context)
         return row
     }
 
@@ -85,14 +85,18 @@ final class CheckInService {
             throw ValidationError.invalidQuantityValue
         }
         let now = try validateDateAndNow(dayKey)
-        let habit = try requireActiveHabit(id: habitID)
+        let habit = try StoreHelpers.requireActiveHabit(id: habitID, in: context)
         guard habit.kind == .quantity else {
             throw ValidationError.invalidHabitKind
         }
         let id = DeterministicID.habitCheckInID(habitID: habitID, dayKey: dayKey)
         let existing = try fetchCheckIn(id: id)
         let current = (existing?.deletedAt == nil ? existing?.value : 0) ?? 0
-        let next = max(0, current + delta)
+        let sum = current + delta
+        guard sum.isFinite else {
+            throw ValidationError.invalidQuantityValue
+        }
+        let next = max(0, sum)
         return try writeQuantity(
             habitID: habitID,
             dayKey: dayKey,
@@ -109,7 +113,7 @@ final class CheckInService {
             throw ValidationError.invalidQuantityValue
         }
         let now = try validateDateAndNow(dayKey)
-        let habit = try requireActiveHabit(id: habitID)
+        let habit = try StoreHelpers.requireActiveHabit(id: habitID, in: context)
         guard habit.kind == .quantity else {
             throw ValidationError.invalidHabitKind
         }
@@ -130,7 +134,7 @@ final class CheckInService {
     @discardableResult
     func logQuit(habitID: UUID, on dayKey: DayKey, state: QuitState) throws -> HabitCheckIn {
         let now = try validateDateAndNow(dayKey)
-        let habit = try requireActiveHabit(id: habitID)
+        let habit = try StoreHelpers.requireActiveHabit(id: habitID, in: context)
         guard habit.kind == .quit else {
             throw ValidationError.invalidHabitKind
         }
@@ -139,7 +143,7 @@ final class CheckInService {
         if let existing = try fetchCheckIn(id: id) {
             existing.stateRaw = state.checkInState.rawValue
             existing.deletedAt = nil
-            stamp(existing, at: now)
+            StoreHelpers.stamp(existing, at: now, deviceID: deviceID)
             row = existing
         } else {
             row = HabitCheckIn(
@@ -157,7 +161,7 @@ final class CheckInService {
             )
             context.insert(row)
         }
-        try saveOrRollback()
+        try StoreHelpers.saveOrRollback(context)
         return row
     }
 
@@ -172,8 +176,8 @@ final class CheckInService {
     @discardableResult
     func toggleStep(stepID: UUID, on dayKey: DayKey) throws -> RoutineStepCheckIn {
         let now = try validateDateAndNow(dayKey)
-        let step = try requireActiveStep(id: stepID)
-        let habit = try requireActiveHabit(id: step.habitID)
+        let step = try StoreHelpers.requireActiveStep(id: stepID, in: context)
+        let habit = try StoreHelpers.requireActiveHabit(id: step.habitID, in: context)
         guard habit.kind == .routine else {
             throw ValidationError.invalidHabitKind
         }
@@ -182,11 +186,11 @@ final class CheckInService {
         if let existing = try fetchStepCheckIn(id: id) {
             if existing.deletedAt == nil {
                 existing.done = false
-                softDelete(existing, at: now)
+                StoreHelpers.softDelete(existing, at: now, deviceID: deviceID)
             } else {
                 existing.done = true
                 existing.deletedAt = nil
-                stamp(existing, at: now)
+                StoreHelpers.stamp(existing, at: now, deviceID: deviceID)
             }
             row = existing
         } else {
@@ -203,13 +207,13 @@ final class CheckInService {
             )
             context.insert(row)
         }
-        try saveOrRollback()
+        try StoreHelpers.saveOrRollback(context)
         return row
     }
 
     func markRoutineDone(habitID: UUID, on dayKey: DayKey) throws {
         let now = try validateDateAndNow(dayKey)
-        let habit = try requireActiveHabit(id: habitID)
+        let habit = try StoreHelpers.requireActiveHabit(id: habitID, in: context)
         guard habit.kind == .routine else {
             throw ValidationError.invalidHabitKind
         }
@@ -222,19 +226,27 @@ final class CheckInService {
         guard !steps.isEmpty else {
             throw ValidationError.routineRequiresStep
         }
+        let key = dayKey.rawValue
+        let existingRows = try context.fetch(
+            FetchDescriptor<RoutineStepCheckIn>(
+                predicate: #Predicate { $0.habitID == habitID && $0.dayKey == key }
+            )
+        )
+        let existingByID = Dictionary(uniqueKeysWithValues: existingRows.map { ($0.id, $0) })
+
         for step in steps {
             let id = DeterministicID.stepCheckInID(stepID: step.id, dayKey: dayKey)
-            if let existing = try fetchStepCheckIn(id: id) {
+            if let existing = existingByID[id] {
                 existing.done = true
                 existing.deletedAt = nil
-                stamp(existing, at: now)
+                StoreHelpers.stamp(existing, at: now, deviceID: deviceID)
             } else {
                 context.insert(
                     RoutineStepCheckIn(
                         id: id,
                         habitID: habitID,
                         stepID: step.id,
-                        dayKey: dayKey.rawValue,
+                        dayKey: key,
                         done: true,
                         updatedAt: now,
                         deletedAt: nil,
@@ -244,12 +256,12 @@ final class CheckInService {
                 )
             }
         }
-        try saveOrRollback()
+        try StoreHelpers.saveOrRollback(context)
     }
 
     func markRoutineNotDone(habitID: UUID, on dayKey: DayKey) throws {
         let now = try validateDateAndNow(dayKey)
-        let habit = try requireActiveHabit(id: habitID)
+        let habit = try StoreHelpers.requireActiveHabit(id: habitID, in: context)
         guard habit.kind == .routine else {
             throw ValidationError.invalidHabitKind
         }
@@ -264,9 +276,9 @@ final class CheckInService {
         guard !rows.isEmpty else { return }
         for row in rows {
             row.done = false
-            softDelete(row, at: now)
+            StoreHelpers.softDelete(row, at: now, deviceID: deviceID)
         }
-        try saveOrRollback()
+        try StoreHelpers.saveOrRollback(context)
     }
 
     // MARK: - Notes
@@ -275,7 +287,7 @@ final class CheckInService {
     func setNote(habitID: UUID, on dayKey: DayKey, note: String?) throws -> HabitCheckIn? {
         let normalizedNote = try HabitValidator.validateNote(note)
         let now = try validateDateAndNow(dayKey)
-        _ = try requireActiveHabit(id: habitID)
+        _ = try StoreHelpers.requireActiveHabit(id: habitID, in: context)
         let id = DeterministicID.habitCheckInID(habitID: habitID, dayKey: dayKey)
         guard let existing = try fetchCheckIn(id: id), existing.deletedAt == nil else {
             if normalizedNote == nil {
@@ -284,8 +296,8 @@ final class CheckInService {
             throw StoreError.notFound
         }
         existing.note = normalizedNote
-        stamp(existing, at: now)
-        try saveOrRollback()
+        StoreHelpers.stamp(existing, at: now, deviceID: deviceID)
+        try StoreHelpers.saveOrRollback(context)
         return existing
     }
 
@@ -299,11 +311,14 @@ final class CheckInService {
         total: Double,
         at now: Date
     ) throws -> HabitCheckIn? {
+        guard total.isFinite, total >= 0 else {
+            throw ValidationError.invalidQuantityValue
+        }
         if total == 0 {
-            guard let existing else { return nil }
+            guard let existing, existing.deletedAt == nil else { return nil }
             existing.value = 0
-            softDelete(existing, at: now)
-            try saveOrRollback()
+            StoreHelpers.softDelete(existing, at: now, deviceID: deviceID)
+            try StoreHelpers.saveOrRollback(context)
             return existing
         }
 
@@ -312,7 +327,7 @@ final class CheckInService {
             existing.stateRaw = CheckInState.done.rawValue
             existing.value = total
             existing.deletedAt = nil
-            stamp(existing, at: now)
+            StoreHelpers.stamp(existing, at: now, deviceID: deviceID)
             row = existing
         } else {
             row = HabitCheckIn(
@@ -330,7 +345,7 @@ final class CheckInService {
             )
             context.insert(row)
         }
-        try saveOrRollback()
+        try StoreHelpers.saveOrRollback(context)
         return row
     }
 
@@ -339,28 +354,6 @@ final class CheckInService {
         let today = DayKey.dayKey(for: now, calendar: calendarProvider())
         try HabitValidator.validateNotFuture(dayKey, today: today)
         return now
-    }
-
-    private func requireActiveHabit(id: UUID) throws -> Habit {
-        var descriptor = FetchDescriptor<Habit>(
-            predicate: #Predicate { $0.id == id && $0.deletedAt == nil }
-        )
-        descriptor.fetchLimit = 1
-        guard let habit = try context.fetch(descriptor).first else {
-            throw StoreError.notFound
-        }
-        return habit
-    }
-
-    private func requireActiveStep(id: UUID) throws -> RoutineStep {
-        var descriptor = FetchDescriptor<RoutineStep>(
-            predicate: #Predicate { $0.id == id && $0.deletedAt == nil }
-        )
-        descriptor.fetchLimit = 1
-        guard let step = try context.fetch(descriptor).first else {
-            throw StoreError.notFound
-        }
-        return step
     }
 
     private func fetchCheckIn(id: UUID) throws -> HabitCheckIn? {
@@ -377,25 +370,5 @@ final class CheckInService {
         )
         descriptor.fetchLimit = 1
         return try context.fetch(descriptor).first
-    }
-
-    private func stamp(_ record: any SyncRecord, at now: Date) {
-        record.updatedAt = now
-        record.isDirty = true
-        record.modifiedByDeviceID = deviceID
-    }
-
-    private func softDelete(_ record: any SyncRecord, at now: Date) {
-        record.deletedAt = now
-        stamp(record, at: now)
-    }
-
-    private func saveOrRollback() throws {
-        do {
-            try context.save()
-        } catch {
-            context.rollback()
-            throw StoreError.saveFailed
-        }
     }
 }

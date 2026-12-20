@@ -35,12 +35,11 @@ enum HabitoStore {
         if let explicitURL = storeURL {
             resolvedURL = explicitURL
             usedAppGroup = false
-        } else if let groupURL = fileManager.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) {
-            resolvedURL = groupURL.appendingPathComponent(AppGroup.storeFileName, isDirectory: false)
-            usedAppGroup = true
+        } else if let location = AppGroup.storeLocation(for: appGroupID, fileManager: fileManager) {
+            resolvedURL = location.url
+            usedAppGroup = location.usedAppGroup
         } else {
-            resolvedURL = AppGroup.storeURL(for: appGroupID, fileManager: fileManager)
-            usedAppGroup = false
+            throw StoreError.containerCreationFailed
         }
 
         let parentDir = resolvedURL.deletingLastPathComponent()
@@ -55,7 +54,12 @@ enum HabitoStore {
             throw StoreError.containerCreationFailed
         }
 
-        let configuration = ModelConfiguration("Habito", schema: schema, url: resolvedURL)
+        let configuration = ModelConfiguration(
+            "Habito",
+            schema: schema,
+            url: resolvedURL,
+            cloudKitDatabase: .none
+        )
         do {
             let container = try ModelContainer(for: schema, configurations: [configuration])
             try applyProtectionToStoreFiles(baseURL: resolvedURL, fileManager: fileManager)
@@ -67,7 +71,7 @@ enum HabitoStore {
 
     static func applyProtectionToStoreFiles(baseURL: URL, fileManager: FileManager = .default) throws {
         let basePath = baseURL.path(percentEncoded: false)
-        let paths = [basePath, "\(basePath)-wal", "\(basePath)-shm"]
+        let paths = [basePath, "\(basePath)-wal", "\(basePath)-shm", "\(basePath)-journal"]
         for path in paths where fileManager.fileExists(atPath: path) {
             try fileManager.setAttributes([.protectionKey: storeFileProtection], ofItemAtPath: path)
         }
@@ -130,6 +134,8 @@ enum HabitoPerfSeeder {
             }
         }
 
+        guard habitCount > 0 else { return }
+
         let now = clock.now()
         let today = DayKey.dayKey(for: now, calendar: calendar)
         let colors = HabitColor.allCases
@@ -189,6 +195,10 @@ enum HabitoPerfSeeder {
         }
 
         let checkInHabits = seededHabits.filter { $0.kind != .routine }
+        guard !checkInHabits.isEmpty else {
+            try context.save()
+            return
+        }
         let daysNeeded = max(1, (checkInCount + checkInHabits.count - 1) / checkInHabits.count)
         let days = (0..<daysNeeded).map { today.addingDays(-$0, calendar: calendar) }
 

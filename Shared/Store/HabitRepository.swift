@@ -59,7 +59,7 @@ final class HabitRepository {
             modifiedByDeviceID: deviceID
         )
         context.insert(group)
-        try saveOrRollback()
+        try StoreHelpers.saveOrRollback(context)
         return group
     }
 
@@ -67,40 +67,30 @@ final class HabitRepository {
         let validatedName = try HabitValidator.validateGroupName(name)
         let group = try requireActiveGroup(id: id)
         group.name = validatedName
-        stamp(group, at: clock.now())
-        try saveOrRollback()
+        StoreHelpers.stamp(group, at: clock.now(), deviceID: deviceID)
+        try StoreHelpers.saveOrRollback(context)
     }
 
     func deleteGroup(id: UUID) throws {
         let group = try requireActiveGroup(id: id)
         let now = clock.now()
-        softDelete(group, at: now)
+        StoreHelpers.softDelete(group, at: now, deviceID: deviceID)
 
         let members = try context.fetch(
             FetchDescriptor<Habit>(predicate: #Predicate { $0.groupID == id && $0.deletedAt == nil })
         )
         for habit in members {
             habit.groupID = nil
-            stamp(habit, at: now)
+            StoreHelpers.stamp(habit, at: now, deviceID: deviceID)
         }
-        try saveOrRollback()
+        try StoreHelpers.saveOrRollback(context)
     }
 
     func reorderGroups(orderedIDs: [UUID]) throws {
-        guard Set(orderedIDs).count == orderedIDs.count else {
-            throw ValidationError.invalidReorderIDs
-        }
-        let groupsByID = Dictionary(uniqueKeysWithValues: try activeGroups().map { ($0.id, $0) })
-        let targets = try orderedIDs.map { id -> HabitGroup in
-            guard let group = groupsByID[id] else { throw ValidationError.invalidReorderIDs }
-            return group
-        }
-        let now = clock.now()
-        for (index, group) in targets.enumerated() {
+        try reorder(try activeGroups(), orderedIDs: orderedIDs, at: clock.now()) { group, index in
             group.sortOrder = index
-            stamp(group, at: now)
         }
-        try saveOrRollback()
+        try StoreHelpers.saveOrRollback(context)
     }
 
     // MARK: - Habits
@@ -135,12 +125,12 @@ final class HabitRepository {
         if draft.kind == .routine, let steps = validated.steps {
             insertSteps(steps, for: habit.id, startingOrder: 0, at: now)
         }
-        try saveOrRollback()
+        try StoreHelpers.saveOrRollback(context)
         return habit
     }
 
     func updateHabit(id: UUID, with draft: HabitDraft) throws {
-        let habit = try requireActiveHabit(id: id)
+        let habit = try StoreHelpers.requireActiveHabit(id: id, in: context)
         let existingSteps = try activeSteps(for: id)
         let validated = try validateDraft(draft, existingStepsCount: existingSteps.count, isCreate: false)
         let now = clock.now()
@@ -156,75 +146,65 @@ final class HabitRepository {
         habit.quantityUnit = validated.quantity?.unit
         habit.quantityIncrement = validated.quantity?.increment
         habit.groupID = validated.groupID
-        stamp(habit, at: now)
+        StoreHelpers.stamp(habit, at: now, deviceID: deviceID)
 
         if draft.kind == .routine, existingSteps.isEmpty, let steps = validated.steps {
             insertSteps(steps, for: habit.id, startingOrder: 0, at: now)
         }
-        try saveOrRollback()
+        try StoreHelpers.saveOrRollback(context)
     }
 
     func deleteHabit(id: UUID) throws {
-        let habit = try requireActiveHabit(id: id)
+        let habit = try StoreHelpers.requireActiveHabit(id: id, in: context)
         let now = clock.now()
-        softDelete(habit, at: now)
+        StoreHelpers.softDelete(habit, at: now, deviceID: deviceID)
 
         let steps = try context.fetch(
             FetchDescriptor<RoutineStep>(predicate: #Predicate { $0.habitID == id && $0.deletedAt == nil })
         )
         for step in steps {
-            softDelete(step, at: now)
+            StoreHelpers.softDelete(step, at: now, deviceID: deviceID)
         }
 
         let checkIns = try context.fetch(
             FetchDescriptor<HabitCheckIn>(predicate: #Predicate { $0.habitID == id && $0.deletedAt == nil })
         )
         for checkIn in checkIns {
-            softDelete(checkIn, at: now)
+            StoreHelpers.softDelete(checkIn, at: now, deviceID: deviceID)
         }
 
         let stepCheckIns = try context.fetch(
             FetchDescriptor<RoutineStepCheckIn>(predicate: #Predicate { $0.habitID == id && $0.deletedAt == nil })
         )
         for stepCheckIn in stepCheckIns {
-            softDelete(stepCheckIn, at: now)
+            StoreHelpers.softDelete(stepCheckIn, at: now, deviceID: deviceID)
         }
 
-        try saveOrRollback()
+        try StoreHelpers.saveOrRollback(context)
     }
 
     func setGroupMembership(habitID: UUID, groupID: UUID?) throws {
-        let habit = try requireActiveHabit(id: habitID)
+        let habit = try StoreHelpers.requireActiveHabit(id: habitID, in: context)
         if let groupID {
             _ = try requireActiveGroup(id: groupID)
         }
         habit.groupID = groupID
-        stamp(habit, at: clock.now())
-        try saveOrRollback()
+        StoreHelpers.stamp(habit, at: clock.now(), deviceID: deviceID)
+        try StoreHelpers.saveOrRollback(context)
     }
 
     func reorderHabits(orderedIDs: [UUID]) throws {
-        guard Set(orderedIDs).count == orderedIDs.count else {
-            throw ValidationError.invalidReorderIDs
-        }
-        let habitsByID = Dictionary(uniqueKeysWithValues: try activeHabits().map { ($0.id, $0) })
-        let targets = try orderedIDs.map { id -> Habit in
-            guard let habit = habitsByID[id] else { throw ValidationError.invalidReorderIDs }
-            return habit
-        }
-        let now = clock.now()
-        for (index, habit) in targets.enumerated() {
+        try reorder(try activeHabits(), orderedIDs: orderedIDs, at: clock.now()) { habit, index in
             habit.sortOrder = index
-            stamp(habit, at: now)
         }
-        try saveOrRollback()
+        try StoreHelpers.saveOrRollback(context)
     }
 
     // MARK: - Routine steps
 
     @discardableResult
     func addStep(habitID: UUID, title: String) throws -> RoutineStep {
-        let habit = try requireActiveHabit(id: habitID)
+        let habit = try StoreHelpers.requireActiveHabit(id: habitID, in: context)
         guard habit.kind == .routine else {
             throw ValidationError.invalidHabitKind
         }
@@ -246,23 +226,23 @@ final class HabitRepository {
             modifiedByDeviceID: deviceID
         )
         context.insert(step)
-        stamp(habit, at: now)
-        try saveOrRollback()
+        StoreHelpers.stamp(habit, at: now, deviceID: deviceID)
+        try StoreHelpers.saveOrRollback(context)
         return step
     }
 
     func updateStep(stepID: UUID, title: String) throws {
         let validatedTitle = try HabitValidator.validateStepTitle(title)
-        let step = try requireActiveStep(id: stepID)
-        let now = clock.now()
+        let step = try StoreHelpers.requireActiveStep(id: stepID, in: context)
+        _ = try StoreHelpers.requireActiveHabit(id: step.habitID, in: context)
         step.title = validatedTitle
-        stamp(step, at: now)
-        try saveOrRollback()
+        StoreHelpers.stamp(step, at: clock.now(), deviceID: deviceID)
+        try StoreHelpers.saveOrRollback(context)
     }
 
     func deleteStep(stepID: UUID) throws {
-        let step = try requireActiveStep(id: stepID)
-        let habit = try requireActiveHabit(id: step.habitID)
+        let step = try StoreHelpers.requireActiveStep(id: stepID, in: context)
+        let habit = try StoreHelpers.requireActiveHabit(id: step.habitID, in: context)
         if habit.kind == .routine {
             let activeCount = try activeSteps(for: habit.id).count
             guard activeCount > 1 else {
@@ -270,8 +250,8 @@ final class HabitRepository {
             }
         }
         let now = clock.now()
-        softDelete(step, at: now)
-        stamp(habit, at: now)
+        StoreHelpers.softDelete(step, at: now, deviceID: deviceID)
+        StoreHelpers.stamp(habit, at: now, deviceID: deviceID)
 
         let stepCheckIns = try context.fetch(
             FetchDescriptor<RoutineStepCheckIn>(
@@ -279,28 +259,19 @@ final class HabitRepository {
             )
         )
         for checkIn in stepCheckIns {
-            softDelete(checkIn, at: now)
+            StoreHelpers.softDelete(checkIn, at: now, deviceID: deviceID)
         }
-        try saveOrRollback()
+        try StoreHelpers.saveOrRollback(context)
     }
 
     func reorderSteps(habitID: UUID, orderedIDs: [UUID]) throws {
-        let habit = try requireActiveHabit(id: habitID)
-        guard Set(orderedIDs).count == orderedIDs.count else {
-            throw ValidationError.invalidReorderIDs
-        }
-        let stepsByID = Dictionary(uniqueKeysWithValues: try activeSteps(for: habitID).map { ($0.id, $0) })
-        let targets = try orderedIDs.map { id -> RoutineStep in
-            guard let step = stepsByID[id] else { throw ValidationError.invalidReorderIDs }
-            return step
-        }
+        let habit = try StoreHelpers.requireActiveHabit(id: habitID, in: context)
         let now = clock.now()
-        for (index, step) in targets.enumerated() {
+        try reorder(try activeSteps(for: habitID), orderedIDs: orderedIDs, at: now) { step, index in
             step.sortOrder = index
-            stamp(step, at: now)
         }
-        stamp(habit, at: now)
-        try saveOrRollback()
+        StoreHelpers.stamp(habit, at: now, deviceID: deviceID)
+        try StoreHelpers.saveOrRollback(context)
     }
 
     // MARK: - Helpers
@@ -345,6 +316,9 @@ final class HabitRepository {
             if isCreate {
                 steps = try HabitValidator.validateSteps(draft.steps ?? [])
             } else if let draftSteps = draft.steps {
+                guard existingStepsCount == 0 else {
+                    throw ValidationError.stepsManagedSeparately
+                }
                 steps = try HabitValidator.validateSteps(draftSteps)
             } else if existingStepsCount == 0 {
                 throw ValidationError.routineRequiresStep
@@ -383,6 +357,28 @@ final class HabitRepository {
         }
     }
 
+    private func reorder<T: SyncRecord>(
+        _ active: [T],
+        orderedIDs: [UUID],
+        at now: Date,
+        setOrder: (T, Int) -> Void
+    ) throws {
+        let byID = Dictionary(uniqueKeysWithValues: active.map { ($0.id, $0) })
+        guard orderedIDs.count == byID.count,
+              Set(orderedIDs).count == orderedIDs.count
+        else {
+            throw ValidationError.invalidReorderIDs
+        }
+        let targets = try orderedIDs.map { id -> T in
+            guard let record = byID[id] else { throw ValidationError.invalidReorderIDs }
+            return record
+        }
+        for (index, record) in targets.enumerated() {
+            setOrder(record, index)
+            StoreHelpers.stamp(record, at: now, deviceID: deviceID)
+        }
+    }
+
     private func requireActiveGroup(id: UUID) throws -> HabitGroup {
         var descriptor = FetchDescriptor<HabitGroup>(
             predicate: #Predicate { $0.id == id && $0.deletedAt == nil }
@@ -392,47 +388,5 @@ final class HabitRepository {
             throw StoreError.notFound
         }
         return group
-    }
-
-    private func requireActiveHabit(id: UUID) throws -> Habit {
-        var descriptor = FetchDescriptor<Habit>(
-            predicate: #Predicate { $0.id == id && $0.deletedAt == nil }
-        )
-        descriptor.fetchLimit = 1
-        guard let habit = try context.fetch(descriptor).first else {
-            throw StoreError.notFound
-        }
-        return habit
-    }
-
-    private func requireActiveStep(id: UUID) throws -> RoutineStep {
-        var descriptor = FetchDescriptor<RoutineStep>(
-            predicate: #Predicate { $0.id == id && $0.deletedAt == nil }
-        )
-        descriptor.fetchLimit = 1
-        guard let step = try context.fetch(descriptor).first else {
-            throw StoreError.notFound
-        }
-        return step
-    }
-
-    private func stamp(_ record: any SyncRecord, at now: Date) {
-        record.updatedAt = now
-        record.isDirty = true
-        record.modifiedByDeviceID = deviceID
-    }
-
-    private func softDelete(_ record: any SyncRecord, at now: Date) {
-        record.deletedAt = now
-        stamp(record, at: now)
-    }
-
-    private func saveOrRollback() throws {
-        do {
-            try context.save()
-        } catch {
-            context.rollback()
-            throw StoreError.saveFailed
-        }
     }
 }

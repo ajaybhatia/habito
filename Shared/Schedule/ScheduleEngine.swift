@@ -20,8 +20,17 @@ nonisolated enum ScheduleEngine {
         on dayKey: DayKey,
         calendar: Calendar = DayKey.isoCalendar()
     ) -> [HabitSnapshot] {
-        habits
-            .filter { isDue(habit: $0, on: dayKey, calendar: calendar) }
+        let weekday = dayKey.isoWeekday(calendar: calendar)
+        return habits
+            .filter { habit in
+                guard habit.deletedAt == nil else { return false }
+                switch habit.schedule {
+                case .daily, .timesPerWeek:
+                    return true
+                case .weekdays(let days):
+                    return days.contains(weekday)
+                }
+            }
             .sorted { lhs, rhs in
                 if lhs.sortOrder != rhs.sortOrder { return lhs.sortOrder < rhs.sortOrder }
                 if lhs.createdAt != rhs.createdAt { return lhs.createdAt < rhs.createdAt }

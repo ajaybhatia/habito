@@ -135,6 +135,7 @@ nonisolated enum ValidationLimits {
     static let maxRoutineSteps = 50
     static let groupNameMaxLength = 40
     static let noteMaxLength = 280
+    static let maxBytesPerGrapheme = 32
     static let timesPerWeekRange = 1...7
     static let isoWeekdayRange = 1...7
 }
@@ -160,10 +161,13 @@ nonisolated enum ValidationError: Error, Sendable, Equatable, LocalizedError {
     case groupNameEmpty
     case groupNameTooLong
     case noteTooLong
+    case invalidCharacters
     case futureDate
+    case invalidDayKey
     case invalidQuitState
     case invalidHabitKind
     case invalidReorderIDs
+    case stepsManagedSeparately
 
     var errorDescription: String? {
         switch self {
@@ -205,14 +209,20 @@ nonisolated enum ValidationError: Error, Sendable, Equatable, LocalizedError {
             "Group name must be 40 characters or fewer."
         case .noteTooLong:
             "Note must be 280 characters or fewer."
+        case .invalidCharacters:
+            "Text contains unsupported control characters."
         case .futureDate:
             "Cannot record check-ins for a future date."
+        case .invalidDayKey:
+            "Date is not valid."
         case .invalidQuitState:
             "Quit check-in state must be clean or slipped."
         case .invalidHabitKind:
             "This action is not valid for the habit type."
         case .invalidReorderIDs:
             "Reorder list contains invalid or duplicate items."
+        case .stepsManagedSeparately:
+            "Edit existing routine steps individually."
         }
     }
 }
@@ -245,7 +255,8 @@ nonisolated struct HabitDraft: Sendable, Equatable {
     var quantityUnit: String?
     var quantityIncrement: Double?
     var groupID: UUID?
-    /// On create: initial steps for a routine. On update: `nil` preserves existing steps.
+    /// On create (or converting a habit with no active steps to a routine): initial steps.
+    /// On update of a routine that already has active steps: must be `nil`; use step mutation methods.
     var steps: [String]?
 
     init(
@@ -275,30 +286,33 @@ nonisolated struct HabitDraft: Sendable, Equatable {
 
 nonisolated enum HabitValidator {
     static func validateHabitName(_ raw: String) throws -> String {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw ValidationError.habitNameEmpty }
-        guard trimmed.count <= ValidationLimits.habitNameMaxLength else {
-            throw ValidationError.habitNameTooLong
-        }
-        return trimmed
+        try validateText(
+            raw,
+            maxLength: ValidationLimits.habitNameMaxLength,
+            allowNewlines: false,
+            emptyError: .habitNameEmpty,
+            tooLongError: .habitNameTooLong
+        )
     }
 
     static func validateGroupName(_ raw: String) throws -> String {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw ValidationError.groupNameEmpty }
-        guard trimmed.count <= ValidationLimits.groupNameMaxLength else {
-            throw ValidationError.groupNameTooLong
-        }
-        return trimmed
+        try validateText(
+            raw,
+            maxLength: ValidationLimits.groupNameMaxLength,
+            allowNewlines: false,
+            emptyError: .groupNameEmpty,
+            tooLongError: .groupNameTooLong
+        )
     }
 
     static func validateStepTitle(_ raw: String) throws -> String {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw ValidationError.stepTitleEmpty }
-        guard trimmed.count <= ValidationLimits.stepTitleMaxLength else {
-            throw ValidationError.stepTitleTooLong
-        }
-        return trimmed
+        try validateText(
+            raw,
+            maxLength: ValidationLimits.stepTitleMaxLength,
+            allowNewlines: false,
+            emptyError: .stepTitleEmpty,
+            tooLongError: .stepTitleTooLong
+        )
     }
 
     static func validateSteps(_ rawSteps: [String]) throws -> [String] {
@@ -348,13 +362,13 @@ nonisolated enum HabitValidator {
         guard let increment, increment.isFinite, increment > 0 else {
             throw ValidationError.invalidQuantityIncrement
         }
-        let trimmedUnit = (unit ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedUnit.isEmpty else {
-            throw ValidationError.quantityUnitEmpty
-        }
-        guard trimmedUnit.count <= ValidationLimits.quantityUnitMaxLength else {
-            throw ValidationError.quantityUnitTooLong
-        }
+        let trimmedUnit = try validateText(
+            unit ?? "",
+            maxLength: ValidationLimits.quantityUnitMaxLength,
+            allowNewlines: false,
+            emptyError: .quantityUnitEmpty,
+            tooLongError: .quantityUnitTooLong
+        )
         return (target, trimmedUnit, increment)
     }
 
@@ -364,16 +378,52 @@ nonisolated enum HabitValidator {
         if trimmed.isEmpty {
             return nil
         }
-        guard trimmed.count <= ValidationLimits.noteMaxLength else {
-            throw ValidationError.noteTooLong
-        }
-        return trimmed
+        return try validateText(
+            trimmed,
+            maxLength: ValidationLimits.noteMaxLength,
+            allowNewlines: true,
+            emptyError: .noteTooLong,
+            tooLongError: .noteTooLong
+        )
     }
 
     static func validateNotFuture(_ dayKey: DayKey, today: DayKey) throws {
+        guard DayKey(rawValue: dayKey.rawValue) != nil,
+              DayKey(rawValue: today.rawValue) != nil
+        else {
+            throw ValidationError.invalidDayKey
+        }
         guard dayKey <= today else {
             throw ValidationError.futureDate
         }
+    }
+
+    private static func validateText(
+        _ raw: String,
+        maxLength: Int,
+        allowNewlines: Bool,
+        emptyError: ValidationError,
+        tooLongError: ValidationError
+    ) throws -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw emptyError }
+        let maxBytes = maxLength * ValidationLimits.maxBytesPerGrapheme
+        guard trimmed.utf8.count <= maxBytes, trimmed.count <= maxLength else {
+            throw tooLongError
+        }
+        for scalar in trimmed.unicodeScalars {
+            let value = scalar.value
+            if allowNewlines && value == 0x0A {
+                continue
+            }
+            let isControl = value <= 0x1F || (0x7F...0x9F).contains(value)
+            let isBOM = value == 0xFEFF
+            let isBidiOverrideOrIsolate = (0x202A...0x202E).contains(value) || (0x2066...0x2069).contains(value)
+            if isControl || isBOM || isBidiOverrideOrIsolate {
+                throw ValidationError.invalidCharacters
+            }
+        }
+        return trimmed
     }
 
     static func validateQuitState(_ raw: String) throws -> QuitState {

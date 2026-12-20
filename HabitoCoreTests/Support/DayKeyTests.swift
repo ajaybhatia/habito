@@ -12,6 +12,19 @@ struct DayKeyTests {
         #expect(DayKey(rawValue: "2026-+1-+5") == nil)
         #expect(DayKey(rawValue: "0000-01-01") == nil)
         #expect(DayKey(rawValue: "-001-01-01") == nil)
+        #expect(DayKey(rawValue: "10000-01-01") == nil)
+        #expect(DayKey(rawValue: "2026-02-30") == nil)
+        #expect(DayKey(year: 1, month: 1, day: 1).rawValue == "0001-01-01")
+        #expect(DayKey(year: 9999, month: 12, day: 31).rawValue == "9999-12-31")
+    }
+
+    @Test func jsonDecoderRejectsMalformedDayKeyStrings() {
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(DayKey.self, from: Data("\"not-a-date\"".utf8))
+        }
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(DayKey.self, from: Data("\"99999-01-01\"".utf8))
+        }
     }
 
     @Test func computesMondayToSundayWeekRanges() throws {
