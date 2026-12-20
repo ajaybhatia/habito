@@ -29,7 +29,7 @@ struct TodayHabitRow: View {
         (habit.color ?? .teal).color
     }
 
-    private var isLockedByWeeklyGoal: Bool {
+    private var isDoneForWeek: Bool {
         (weeklyProgress?.met ?? false) && !isCompletedOnDay
     }
 
@@ -96,10 +96,8 @@ struct TodayHabitRow: View {
     // MARK: - Binary
 
     private var binaryRow: some View {
-        let stateLabel = isCompletedOnDay ? "Done" : (isLockedByWeeklyGoal ? "Done for week" : "Not done")
-        let actionHint = isLockedByWeeklyGoal
-            ? "Weekly goal met"
-            : (isCompletedOnDay ? "Marks as not done" : "Marks as done")
+        let stateLabel = isCompletedOnDay ? "Done" : (isDoneForWeek ? "Done for week" : "Not done")
+        let actionHint = isCompletedOnDay ? "Marks as not done" : "Marks as done"
 
         return HStack(spacing: HabitoSpacing.md) {
             Button(action: onToggleBinary) {
@@ -115,7 +113,7 @@ struct TodayHabitRow: View {
                     .contentShape(.rect)
             }
             .buttonStyle(.borderless)
-            .disabled(isFuture || isLockedByWeeklyGoal)
+            .disabled(isFuture)
             .accessibilityLabel(habit.name)
             .accessibilityValue(stateLabel)
             .accessibilityHint(actionHint)
@@ -138,7 +136,7 @@ struct TodayHabitRow: View {
             unit: unit
         )
         let fraction = target > 0 ? min(max(currentQuantity / target, 0), 1) : 0
-        let isDisabledAdd = isFuture || isLockedByWeeklyGoal
+        let isDisabledAdd = isFuture
         let isDisabledSubtract = isFuture || currentQuantity <= 0
 
         return VStack(alignment: .leading, spacing: HabitoSpacing.sm) {
@@ -263,7 +261,7 @@ struct TodayHabitRow: View {
         let currentStateText = switch quitState {
         case .clean: "Clean"
         case .slipped: "Slipped"
-        case .none: isLockedByWeeklyGoal ? "Done for week" : "Not logged"
+        case .none: isDoneForWeek ? "Done for week" : "Not logged"
         }
 
         return VStack(alignment: .leading, spacing: HabitoSpacing.sm) {
@@ -271,7 +269,7 @@ struct TodayHabitRow: View {
                 iconBadge
                 habitTitleBlock
                 Spacer(minLength: HabitoSpacing.xs)
-                if isClean || isLockedByWeeklyGoal {
+                if isClean || isDoneForWeek {
                     Image(systemName: "checkmark.shield.fill")
                         .font(.title3)
                         .foregroundStyle(Color(.habitForest))
@@ -302,7 +300,7 @@ struct TodayHabitRow: View {
                     .contentShape(.rect)
             }
             .buttonStyle(.borderless)
-            .disabled(isFuture || isLockedByWeeklyGoal)
+            .disabled(isFuture)
             .accessibilityLabel("\(habit.name), Clean")
             .accessibilityValue(currentStateText)
             .accessibilityHint("Marks today as clean")
@@ -441,7 +439,7 @@ struct TodayHabitRow: View {
                             .contentShape(.rect)
                         }
                         .buttonStyle(.borderless)
-                        .disabled(isFuture || isLockedByWeeklyGoal)
+                        .disabled(isFuture)
                         .accessibilityLabel("\(habit.name), \(step.title)")
                         .accessibilityValue(stepDone ? "Completed" : "Not completed")
                         .accessibilityHint(stepDone ? "Marks step incomplete" : "Marks step complete")

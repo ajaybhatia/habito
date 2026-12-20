@@ -73,6 +73,11 @@ struct QuantityEntrySheet: View {
                         .accessibilityIdentifier("today.quantitySheet.save")
                 }
             }
+            .onChange(of: valueText) {
+                if errorMessage != nil {
+                    errorMessage = nil
+                }
+            }
             .onAppear {
                 isFieldFocused = true
             }
