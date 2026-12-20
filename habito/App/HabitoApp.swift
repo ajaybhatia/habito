@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 extension EnvironmentValues {
@@ -7,6 +8,8 @@ extension EnvironmentValues {
 @main
 struct HabitoApp: App {
     private let environment: AppEnvironment
+    private let modelContainer: ModelContainer?
+    private let storeError: StoreError?
     @State private var appearanceStore: AppearanceStore
 
     init() {
@@ -14,14 +17,40 @@ struct HabitoApp: App {
         self.environment = env
         let defaults = AppGroup.userDefaults(for: env.appGroupID)
         _appearanceStore = State(initialValue: AppearanceStore(defaults: defaults))
+
+        do {
+            let store = try HabitoStore.makeContainer(appGroupID: env.appGroupID)
+            #if DEBUG
+            let deviceID = DeviceIdentifier.loadOrCreate(defaults: defaults)
+            try? HabitoPerfSeeder.seedIfRequested(in: store.container.mainContext, deviceID: deviceID)
+            #endif
+            self.modelContainer = store.container
+            self.storeError = nil
+        } catch let error as StoreError {
+            self.modelContainer = nil
+            self.storeError = error
+        } catch {
+            self.modelContainer = nil
+            self.storeError = .containerCreationFailed
+        }
     }
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(\.appEnvironment, environment)
-                .environment(appearanceStore)
+            if let modelContainer {
+                RootView()
+                    .modelContainer(modelContainer)
+                    .environment(\.appEnvironment, environment)
+                    .environment(appearanceStore)
+                    .preferredColorScheme(appearanceStore.appearance.colorScheme)
+            } else {
+                ContentUnavailableView(
+                    "Storage Unavailable",
+                    systemImage: "externaldrive.badge.exclamationmark",
+                    description: Text(storeError?.localizedDescription ?? StoreError.containerCreationFailed.localizedDescription)
+                )
                 .preferredColorScheme(appearanceStore.appearance.colorScheme)
+            }
         }
     }
 }
