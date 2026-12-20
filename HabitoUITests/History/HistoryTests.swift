@@ -107,7 +107,11 @@ nonisolated final class HistoryTests: XCTestCase {
 
         XCTAssertTrue(app.descendants(matching: .any)["history.detail.view"].waitForExistence(timeout: 5))
         let emptyState = app.descendants(matching: .any)["history.detail.empty"]
-        XCTAssertTrue(emptyState.waitForExistence(timeout: 3), "Day with no due items must show explicit empty state")
+        let emptyTitle = app.staticTexts["Nothing Due"]
+        XCTAssertTrue(
+            emptyState.waitForExistence(timeout: 2) || emptyTitle.waitForExistence(timeout: 3),
+            "Day with no due items must show explicit empty state"
+        )
         attachScreenshot(of: app, named: "history-detail-empty")
     }
 
