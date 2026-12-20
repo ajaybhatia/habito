@@ -21,13 +21,14 @@ struct HistoryDayDetailView: View {
     }
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
             if dayKey > today {
                 HabitoEmptyState(
                     title: "Future Date Unavailable",
                     systemImage: "calendar.badge.exclamationmark",
                     description: "Future date, unavailable. Check-ins can only be recorded for today or past days."
                 )
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("history.detail.future")
             } else {
                 DayTimelineView(
@@ -38,6 +39,7 @@ struct HistoryDayDetailView: View {
                 )
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(.habitoBackground))
         .navigationTitle(formattedTitle)
         .navigationBarTitleDisplayMode(.inline)
