@@ -1,0 +1,96 @@
+import SwiftUI
+
+struct TodayEmptyStateView: View {
+    let onAddHabit: () -> Void
+    let onSelectTemplate: (StarterTemplate) -> Void
+
+    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 36
+    private var cappedIconSize: CGFloat { min(iconSize, 56) }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: HabitoSpacing.xl) {
+                HabitoEmptyState(
+                    title: "No Habits Yet",
+                    systemImage: "checkmark.circle",
+                    description: "Create a habit or start in one tap with a template below.",
+                    actionTitle: "Add Habit",
+                    actionIdentifier: "today.empty.addHabit",
+                    action: onAddHabit
+                )
+                .padding(.top, HabitoSpacing.lg)
+
+                VStack(alignment: .leading, spacing: HabitoSpacing.md) {
+                    Text("Starter Templates")
+                        .font(.headline)
+                        .foregroundStyle(Color(.habitoTextPrimary))
+                        .padding(.horizontal, HabitoSpacing.xs)
+
+                    VStack(spacing: HabitoSpacing.sm) {
+                        ForEach(StarterTemplate.all) { template in
+                            templateButton(for: template)
+                        }
+                    }
+                }
+            }
+            .padding(HabitoSpacing.lg)
+        }
+        .background(Color(.habitoBackground))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("today.empty")
+    }
+
+    private func templateButton(for template: StarterTemplate) -> some View {
+        let tint = (HabitColor(rawValue: template.draft.colorName) ?? .teal).color
+
+        return Button {
+            onSelectTemplate(template)
+        } label: {
+            HStack(spacing: HabitoSpacing.md) {
+                Image(systemName: template.draft.iconName)
+                    .font(.body)
+                    .foregroundStyle(tint)
+                    .frame(width: cappedIconSize, height: cappedIconSize)
+                    .background(
+                        tint.opacity(SemanticPalette.badgeFillOpacity),
+                        in: .rect(cornerRadius: HabitoRadius.sm)
+                    )
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(template.title)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(Color(.habitoTextPrimary))
+                        .multilineTextAlignment(.leading)
+
+                    Text(template.subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(Color(.habitoTextSecondary))
+                        .multilineTextAlignment(.leading)
+                }
+
+                Spacer(minLength: HabitoSpacing.sm)
+
+                Image(systemName: "plus.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(tint)
+                    .accessibilityHidden(true)
+            }
+            .padding(HabitoSpacing.md)
+            .frame(maxWidth: .infinity, minHeight: HabitoMetrics.minTapTarget, alignment: .leading)
+            .habitoSurface(cornerRadius: HabitoRadius.md)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Add \(template.title)")
+        .accessibilityValue(template.subtitle)
+        .accessibilityIdentifier(template.accessibilityIdentifier)
+    }
+}
+
+#Preview {
+    NavigationStack {
+        TodayEmptyStateView(onAddHabit: {}, onSelectTemplate: { _ in })
+            .navigationTitle("Today")
+    }
+}
