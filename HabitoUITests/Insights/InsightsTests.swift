@@ -2,6 +2,7 @@ import XCTest
 
 nonisolated final class InsightsTests: XCTestCase {
     @MainActor private static var didSetDarkMode = false
+    @MainActor private static var didSeedPerf = false
 
     override func setUp() {
         super.setUp()
@@ -9,13 +10,14 @@ nonisolated final class InsightsTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        await Self.resetDarkModeIfNeeded()
+        await Self.resetStateIfNeeded()
         try await super.tearDown()
     }
 
     @MainActor
     func test01_emptyStateOnCleanLaunch() {
         let app = XCUIApplication()
+        app.launchArguments = ["-habitoSeedReset"]
         app.launch()
         openSection("Insights", in: app)
 
@@ -30,6 +32,7 @@ nonisolated final class InsightsTests: XCTestCase {
 
     @MainActor
     func test02_populatedListAndDetailMatchEngineUnitsAndStatuses() {
+        Self.didSeedPerf = true
         let app = XCUIApplication()
         app.launchArguments = ["-habitoSeedPerf", "-habitoSeedReset"]
         app.launch()
@@ -129,6 +132,7 @@ nonisolated final class InsightsTests: XCTestCase {
 
     @MainActor
     func test03_darkAppearanceAndAX5AreLegibleAndReachable() {
+        Self.didSeedPerf = true
         let app = XCUIApplication()
         app.launchArguments = ["-habitoSeedPerf", "-habitoSeedReset"]
         app.launch()
@@ -194,14 +198,23 @@ nonisolated final class InsightsTests: XCTestCase {
     }
 
     @MainActor
-    private static func resetDarkModeIfNeeded() {
-        guard didSetDarkMode else { return }
+    private static func resetStateIfNeeded() {
+        guard didSetDarkMode || didSeedPerf else { return }
         let resetApp = XCUIApplication()
-        if resetApp.state == .notRunning || resetApp.state == .unknown {
+        if didSeedPerf {
+            resetApp.launchArguments = ["-habitoSeedReset"]
+            resetApp.launch()
+            // Wait for initial chrome so HabitoPerfSeeder has completed its reset before returning.
+            _ = resetApp.tabBars.firstMatch.waitForExistence(timeout: 5)
+                || resetApp.navigationBars.firstMatch.waitForExistence(timeout: 5)
+            didSeedPerf = false
+        } else if resetApp.state == .notRunning || resetApp.state == .unknown {
             resetApp.launch()
         }
-        restoreSystemAppearance(in: resetApp)
-        didSetDarkMode = false
+        if didSetDarkMode {
+            restoreSystemAppearance(in: resetApp)
+            didSetDarkMode = false
+        }
     }
 
     @MainActor

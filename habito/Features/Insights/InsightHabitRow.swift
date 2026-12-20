@@ -43,13 +43,13 @@ struct InsightHabitRow: View {
         }
     }
 
-    private func metrics(alignment: HorizontalAlignment, compact: Bool) -> some View {
+    private func metrics(alignment: HorizontalAlignment) -> some View {
         VStack(alignment: alignment, spacing: 2) {
             Text(streakLabel)
                 .font(.subheadline.bold())
                 .foregroundStyle(Color(.habitoTextPrimary))
                 .monospacedDigit()
-            Text(compact ? rateLabel : "\(rateLabel) · 30d")
+            Text("\(rateLabel) · 30d")
                 .font(.subheadline)
                 .foregroundStyle(Color(.habitoTextSecondary))
                 .monospacedDigit()
@@ -62,7 +62,7 @@ struct InsightHabitRow: View {
                 VStack(alignment: .leading, spacing: HabitoSpacing.xs) {
                     iconBadge
                     titleBlock
-                    metrics(alignment: .leading, compact: false)
+                    metrics(alignment: .leading)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
@@ -70,7 +70,7 @@ struct InsightHabitRow: View {
                     iconBadge
                     titleBlock
                     Spacer(minLength: HabitoSpacing.sm)
-                    metrics(alignment: .trailing, compact: true)
+                    metrics(alignment: .trailing)
                         .fixedSize(horizontal: true, vertical: false)
                 }
             }
