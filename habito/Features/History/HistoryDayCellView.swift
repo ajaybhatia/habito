@@ -3,6 +3,7 @@ import SwiftUI
 
 struct HistoryDayCellView: View {
     let dayKey: DayKey
+    let today: DayKey
     let status: CalendarDayStatus
     let isToday: Bool
     let isFuture: Bool
@@ -143,11 +144,11 @@ struct HistoryDayCellView: View {
     let today = DayKey(year: 2026, month: 12, day: 20)
     NavigationStack {
         HStack(spacing: HabitoSpacing.xs) {
-            HistoryDayCellView(dayKey: today.addingDays(-3), status: .allDone, isToday: false, isFuture: false, calendar: calendar)
-            HistoryDayCellView(dayKey: today.addingDays(-2), status: .someDone, isToday: false, isFuture: false, calendar: calendar)
-            HistoryDayCellView(dayKey: today.addingDays(-1), status: .noneDone, isToday: false, isFuture: false, calendar: calendar)
-            HistoryDayCellView(dayKey: today, status: .nothingDue, isToday: true, isFuture: false, calendar: calendar)
-            HistoryDayCellView(dayKey: today.addingDays(1), status: .nothingDue, isToday: false, isFuture: true, calendar: calendar)
+            HistoryDayCellView(dayKey: today.addingDays(-3), today: today, status: .allDone, isToday: false, isFuture: false, calendar: calendar)
+            HistoryDayCellView(dayKey: today.addingDays(-2), today: today, status: .someDone, isToday: false, isFuture: false, calendar: calendar)
+            HistoryDayCellView(dayKey: today.addingDays(-1), today: today, status: .noneDone, isToday: false, isFuture: false, calendar: calendar)
+            HistoryDayCellView(dayKey: today, today: today, status: .nothingDue, isToday: true, isFuture: false, calendar: calendar)
+            HistoryDayCellView(dayKey: today.addingDays(1), today: today, status: .nothingDue, isToday: false, isFuture: true, calendar: calendar)
         }
         .padding()
     }

@@ -97,6 +97,7 @@ struct HistoryMonthGridView: View {
                             )
                         HistoryDayCellView(
                             dayKey: dayKey,
+                            today: today,
                             status: status,
                             isToday: dayKey == today,
                             isFuture: isFuture,
