@@ -318,11 +318,30 @@ nonisolated enum JourneyHelpers {
     }
 
     @MainActor
+    @discardableResult
+    static func waitForPredicate(
+        timeout: TimeInterval = 3,
+        pollInterval: TimeInterval = 0.1,
+        _ condition: () -> Bool
+    ) -> Bool {
+        if condition() { return true }
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(pollInterval))
+            if condition() {
+                return true
+            }
+        }
+        return condition()
+    }
+
+    @MainActor
     static func restoreSystemAppearance(in app: XCUIApplication) {
         openSection("Settings", in: app)
         let systemButton = app.buttons["settings.appearance.system"]
         if systemButton.waitForExistence(timeout: 3), !systemButton.isSelected {
             systemButton.tap()
+            _ = waitForPredicate(timeout: 3) { systemButton.isSelected }
         }
     }
 

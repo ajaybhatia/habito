@@ -2,9 +2,16 @@ import Foundation
 import XCTest
 
 nonisolated final class JourneysSmokeTests: XCTestCase {
+    @MainActor private static var didChangeAppearance = false
+
     override func setUp() {
         super.setUp()
         continueAfterFailure = false
+    }
+
+    override func tearDown() async throws {
+        await Self.restoreAppearanceIfNeeded()
+        try await super.tearDown()
     }
 
     // MARK: - J9 iOS 26.5 smoke subset
@@ -20,7 +27,7 @@ nonisolated final class JourneysSmokeTests: XCTestCase {
 
         let createdRow = JourneyHelpers.elements(withPrefix: "today.row.", in: app).firstMatch
         XCTAssertTrue(createdRow.waitForExistence(timeout: 5))
-        guard let habitID = JourneyHelpers.identifierSuffix(of: createdRow, prefix: "today.row.") else {
+        guard let habitID = JourneyHelpers.identifierSuffix(of: createdRow, prefix: "today.row.")?.lowercased() else {
             XCTFail("Expected habit ID suffix on created starter habit row")
             return
         }
@@ -43,21 +50,34 @@ nonisolated final class JourneysSmokeTests: XCTestCase {
 
         // 3. Insights open & detail.
         JourneyHelpers.openSection("Insights", in: app)
-        let insightRow = JourneyHelpers.element("insights.row.\(habitID.lowercased())", in: app)
+        let insightRow = JourneyHelpers.element("insights.row.\(habitID)", in: app)
         XCTAssertTrue(insightRow.waitForExistence(timeout: 5))
         insightRow.tap()
         XCTAssertTrue(JourneyHelpers.element("insights.detail.view", in: app).waitForExistence(timeout: 5))
 
         // 4. Settings appearance switch (and restore System).
+        Self.didChangeAppearance = true
         JourneyHelpers.openSection("Settings", in: app)
         let darkBtn = app.buttons["settings.appearance.dark"]
         let systemBtn = app.buttons["settings.appearance.system"]
         XCTAssertTrue(darkBtn.waitForExistence(timeout: 5))
         darkBtn.tap()
-        XCTAssertTrue(darkBtn.isSelected)
+        XCTAssertTrue(JourneyHelpers.waitForPredicate { darkBtn.isSelected })
         JourneyHelpers.attachScreenshot(of: app, named: "j9-smoke-outcome", to: self)
         systemBtn.tap()
-        XCTAssertTrue(systemBtn.isSelected)
+        XCTAssertTrue(JourneyHelpers.waitForPredicate { systemBtn.isSelected })
+        Self.didChangeAppearance = false
+    }
+
+    @MainActor
+    private static func restoreAppearanceIfNeeded() {
+        guard didChangeAppearance else { return }
+        let app = XCUIApplication()
+        if app.state == .notRunning || app.state == .unknown {
+            app.launch()
+        }
+        JourneyHelpers.restoreSystemAppearance(in: app)
+        didChangeAppearance = false
     }
 }
 
