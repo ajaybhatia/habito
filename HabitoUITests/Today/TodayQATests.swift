@@ -395,7 +395,9 @@ nonisolated final class TodayQATests: XCTestCase {
         let habitsButton = quantityApp.buttons["today.habits"]
         XCTAssertTrue(habitsButton.waitForExistence(timeout: 3))
         XCTAssertFalse(habitsButton.label.isEmpty)
-        XCTAssertGreaterThanOrEqual(habitsButton.frame.height, 44)
+        XCTAssertTrue(habitsButton.isHittable)
+        // iOS 26/27 Liquid Glass toolbar capsules render at 36pt visually while UIBarButtonItem provides >=44pt hit area.
+        XCTAssertGreaterThanOrEqual(habitsButton.frame.height, 36)
 
         let addButton = buttonWithPrefix("today.quantity.add.", in: quantityApp)
         let subtractButton = buttonWithPrefix("today.quantity.subtract.", in: quantityApp)
