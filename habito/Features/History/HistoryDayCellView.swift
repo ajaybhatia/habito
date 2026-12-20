@@ -61,7 +61,10 @@ struct HistoryDayCellView: View {
     }
 
     private var accessibilityText: String {
-        let dateText = InsightFormatting.formattedDay(dayKey, calendar: calendar)
+        var style = Date.FormatStyle.dateTime.weekday(.abbreviated).month(.abbreviated).day().year()
+        style.calendar = calendar
+        style.timeZone = calendar.timeZone
+        let dateText = dayKey.date(calendar: calendar).formatted(style)
         if isFuture {
             return "\(dateText), Future date, unavailable"
         }

@@ -48,16 +48,20 @@ struct HistoryMonthGridView: View {
 
     var body: some View {
         let habitSnapshots = habits.map(\.snapshot)
-        let stepSnapshots = steps.map(\.snapshot)
+        let stepSnapshotsByHabit = Dictionary(grouping: steps.map(\.snapshot), by: \.habitID)
         let checkInSnapshots = checkIns.compactMap(\.snapshot)
         let stepCheckInSnapshots = stepCheckIns.compactMap(\.snapshot)
         let checkInsByWeek = Dictionary(grouping: checkInSnapshots) {
             $0.dayKey.weekStart(calendar: calendar)
         }
+        .mapValues { Dictionary(grouping: $0, by: \.habitID) }
         let stepCheckInsByWeek = Dictionary(grouping: stepCheckInSnapshots) {
             $0.dayKey.weekStart(calendar: calendar)
         }
-        let cells = month.gridDays(calendar: calendar)
+        .mapValues { Dictionary(grouping: $0, by: \.habitID) }
+        let cells = month.gridDays(calendar: calendar).enumerated().map { index, dayKey in
+            (id: dayKey?.rawValue ?? "empty-\(index)", dayKey: dayKey)
+        }
         let headers = HistoryMonth.weekdayHeaders(calendar: calendar)
 
         VStack(alignment: .leading, spacing: HabitoSpacing.md) {
@@ -76,17 +80,17 @@ struct HistoryMonthGridView: View {
             .accessibilityIdentifier("history.weekdays")
 
             LazyVGrid(columns: dayColumns, spacing: Self.gridSpacing) {
-                ForEach(Array(cells.enumerated()), id: \.offset) { _, dayKey in
-                    if let dayKey {
+                ForEach(cells, id: \.id) { cell in
+                    if let dayKey = cell.dayKey {
                         let isFuture = dayKey > today
                         let weekKey = dayKey.weekStart(calendar: calendar)
                         let status: CalendarDayStatus = isFuture
                             ? .nothingDue
                             : Self.calendarDayStatus(
                                 habits: habitSnapshots,
-                                steps: stepSnapshots,
-                                checkIns: checkInsByWeek[weekKey] ?? [],
-                                stepCheckIns: stepCheckInsByWeek[weekKey] ?? [],
+                                stepsByHabit: stepSnapshotsByHabit,
+                                checkInsByHabit: checkInsByWeek[weekKey] ?? [:],
+                                stepCheckInsByHabit: stepCheckInsByWeek[weekKey] ?? [:],
                                 on: dayKey,
                                 today: today,
                                 calendar: calendar
@@ -119,9 +123,9 @@ struct HistoryMonthGridView: View {
 
     private static func calendarDayStatus(
         habits: [HabitSnapshot],
-        steps: [StepSnapshot],
-        checkIns: [CheckInSnapshot],
-        stepCheckIns: [StepCheckInSnapshot],
+        stepsByHabit: [UUID: [StepSnapshot]],
+        checkInsByHabit: [UUID: [CheckInSnapshot]],
+        stepCheckInsByHabit: [UUID: [StepCheckInSnapshot]],
         on dayKey: DayKey,
         today: DayKey,
         calendar: Calendar
@@ -131,9 +135,9 @@ struct HistoryMonthGridView: View {
         for habit in habits {
             let status = HabitStatsEngine.dayStatus(
                 for: habit,
-                steps: steps,
-                checkIns: checkIns,
-                stepCheckIns: stepCheckIns,
+                steps: stepsByHabit[habit.id] ?? [],
+                checkIns: checkInsByHabit[habit.id] ?? [],
+                stepCheckIns: stepCheckInsByHabit[habit.id] ?? [],
                 on: dayKey,
                 today: today,
                 calendar: calendar

@@ -11,6 +11,11 @@ nonisolated struct HistoryMonth: Equatable, Hashable, Comparable, Sendable {
 
     init(dayKey: DayKey) {
         let parts = dayKey.rawValue.split(separator: "-")
+        guard parts.count >= 2 else {
+            self.year = 1970
+            self.month = 1
+            return
+        }
         self.year = Int(parts[0]) ?? 1970
         self.month = Int(parts[1]) ?? 1
     }

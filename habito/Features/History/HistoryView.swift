@@ -34,7 +34,7 @@ struct HistoryView: View {
                     today: today,
                     calendar: activeCalendar
                 )
-                .id(displayedMonth)
+                .id("\(displayedMonth.year)-\(displayedMonth.month)-\(today.rawValue)")
             }
             .padding(.horizontal, HabitoSpacing.sm)
             .padding(.vertical, HabitoSpacing.lg)
@@ -125,6 +125,10 @@ struct HistoryView: View {
         let latest = DayKey.dayKey(for: Date(), calendar: calendar)
         if latest != today {
             today = latest
+            let latestMonth = HistoryMonth(dayKey: latest)
+            if displayedMonth > latestMonth {
+                displayedMonth = latestMonth
+            }
         }
     }
 }
