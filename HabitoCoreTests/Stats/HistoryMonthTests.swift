@@ -28,8 +28,9 @@ struct HistoryMonthTests {
         ("0001-01-01", 1, 1),
         ("9999-12-31", 9999, 12),
     ])
-    func initFromDayKeyExtractsYearAndMonth(rawValue: String, expectedYear: Int, expectedMonth: Int) {
-        let month = HistoryMonth(dayKey: DayKey(rawValue: rawValue))
+    func initFromDayKeyExtractsYearAndMonth(rawValue: String, expectedYear: Int, expectedMonth: Int) throws {
+        let dayKey = try #require(DayKey(rawValue: rawValue))
+        let month = HistoryMonth(dayKey: dayKey)
         #expect(month.year == expectedYear)
         #expect(month.month == expectedMonth)
     }
