@@ -101,7 +101,10 @@ struct CheckInNoteSheet: View {
 
     private func save() {
         do {
-            let validated = try HabitValidator.validateNote(noteText)
+            let normalized = noteText
+                .replacingOccurrences(of: "\r\n", with: "\n")
+                .replacingOccurrences(of: "\r", with: "\n")
+            let validated = try HabitValidator.validateNote(normalized)
             try onSave(validated)
             dismiss()
         } catch {

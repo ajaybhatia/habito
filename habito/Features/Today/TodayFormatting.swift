@@ -6,11 +6,11 @@ enum TodayFormatting {
     }
 
     static func quantityInput(_ value: Double) -> String {
-        if value == value.rounded() {
+        guard value.isFinite else { return "" }
+        if value == value.rounded(), value >= Double(Int.min), value < Double(Int.max) {
             return String(Int(value))
         }
-        return String(format: "%.2f", value)
-            .replacingOccurrences(of: #"\.?0+$"#, with: "", options: .regularExpression)
+        return value.formatted(.number.grouping(.never).precision(.fractionLength(0...2)))
     }
 
     static func quantitySummary(value: Double, target: Double?, unit: String?) -> String {

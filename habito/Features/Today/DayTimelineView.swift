@@ -394,8 +394,10 @@ struct DayTimelineView: View {
         )
         .listRowBackground(Color(.habitoSurface))
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button("Delete", systemImage: "trash", role: .destructive) {
-                pendingDeleteHabit = habit
+            if !isFuture {
+                Button("Delete", systemImage: "trash", role: .destructive) {
+                    pendingDeleteHabit = habit
+                }
             }
         }
     }
