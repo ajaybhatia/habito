@@ -44,7 +44,9 @@ nonisolated final class JourneysTests: XCTestCase {
         XCTAssertTrue(createdRow.waitForExistence(timeout: 5), "Tapping Drink water template should create a habit due today")
         XCTAssertFalse(JourneyHelpers.element("today.empty", in: app).exists)
 
-        if let habitID = JourneyHelpers.identifierSuffix(of: createdRow, prefix: "today.row.")?.lowercased() {
+        let habitID = JourneyHelpers.identifierSuffix(of: createdRow, prefix: "today.row.")?.lowercased()
+        XCTAssertNotNil(habitID, "Drink water row should expose a habit ID suffix")
+        if let habitID {
             let valueLabel = JourneyHelpers.element("today.quantity.value.\(habitID)", in: app)
             XCTAssertTrue(valueLabel.waitForExistence(timeout: 3))
             let combined = "\(valueLabel.label) \(JourneyHelpers.valueString(of: valueLabel))"
@@ -68,14 +70,13 @@ nonisolated final class JourneysTests: XCTestCase {
 
         // Verify group reordering controls when reorder mode is toggled.
         let reorderButton = JourneyHelpers.element("habits.reorder", in: app)
-        if reorderButton.waitForExistence(timeout: 3) {
-            reorderButton.tap()
-            let moveUp = JourneyHelpers.element("habits.group.moveUp.\(morningGroupID)", in: app)
-            if moveUp.waitForExistence(timeout: 3), moveUp.isEnabled {
-                moveUp.tap()
-            }
-            reorderButton.tap()
-        }
+        XCTAssertTrue(reorderButton.waitForExistence(timeout: 3), "Expected habits.reorder button")
+        reorderButton.tap()
+        let moveUp = JourneyHelpers.element("habits.group.moveUp.\(morningGroupID)", in: app)
+        XCTAssertTrue(moveUp.waitForExistence(timeout: 3), "Expected moveUp button for Morning group")
+        XCTAssertTrue(moveUp.isEnabled, "Morning group moveUp button must be enabled")
+        moveUp.tap()
+        reorderButton.tap()
 
         let binaryID = JourneyHelpers.createHabit(
             name: "Journal",
@@ -106,14 +107,13 @@ nonisolated final class JourneysTests: XCTestCase {
         )
 
         // Verify habit reorder affordance is operable.
-        if reorderButton.waitForExistence(timeout: 3) {
-            reorderButton.tap()
-            let moveUpHabit = JourneyHelpers.element("habits.row.moveUp.\(quitID)", in: app)
-            if moveUpHabit.waitForExistence(timeout: 2), moveUpHabit.isEnabled {
-                moveUpHabit.tap()
-            }
-            reorderButton.tap()
-        }
+        XCTAssertTrue(reorderButton.waitForExistence(timeout: 3), "Expected habits.reorder button")
+        reorderButton.tap()
+        let moveUpHabit = JourneyHelpers.element("habits.row.moveUp.\(quitID)", in: app)
+        XCTAssertTrue(moveUpHabit.waitForExistence(timeout: 2), "Expected moveUp button for No Soda habit")
+        XCTAssertTrue(moveUpHabit.isEnabled, "No Soda moveUp button must be enabled")
+        moveUpHabit.tap()
+        reorderButton.tap()
 
         // Return to Today.
         JourneyHelpers.goBack(in: app)
@@ -136,15 +136,13 @@ nonisolated final class JourneysTests: XCTestCase {
         let emptySection = JourneyHelpers.element("today.group.\(emptyGroupKey)", in: app)
         XCTAssertTrue(morningSection.waitForExistence(timeout: 5), "Morning group section should appear on Today")
         XCTAssertFalse(emptySection.exists, "Group with no due habits must be hidden on Today")
-        if ungroupedSection.exists, !ungroupedSection.frame.isEmpty, !morningSection.frame.isEmpty {
-            XCTAssertLessThan(morningSection.frame.minY, ungroupedSection.frame.minY, "Ungrouped section must appear last")
-        } else {
+        if !ungroupedSection.exists || ungroupedSection.frame.isEmpty {
             JourneyHelpers.scrollTo(ungroupedSection, in: todayScroll)
-            XCTAssertTrue(ungroupedSection.exists, "Ungrouped section should appear after grouped sections")
-            if morningSection.exists, !morningSection.frame.isEmpty, !ungroupedSection.frame.isEmpty {
-                XCTAssertLessThan(morningSection.frame.minY, ungroupedSection.frame.minY, "Ungrouped section must appear last")
-            }
         }
+        XCTAssertTrue(ungroupedSection.exists, "Ungrouped section should appear after grouped sections")
+        XCTAssertFalse(morningSection.frame.isEmpty, "Morning section frame must not be empty")
+        XCTAssertFalse(ungroupedSection.frame.isEmpty, "Ungrouped section frame must not be empty")
+        XCTAssertLessThan(morningSection.frame.minY, ungroupedSection.frame.minY, "Ungrouped section must appear last")
 
         // 1. Binary check-in: mark done, verify summary changes, uncheck, mark done again.
         let binaryButton = JourneyHelpers.element("today.binary.\(binaryKey)", in: app)
@@ -158,13 +156,32 @@ nonisolated final class JourneysTests: XCTestCase {
             "Progress summary should update after binary check-in"
         )
         binaryButton.tap()
+        XCTAssertTrue(
+            JourneyHelpers.waitForPredicate { summary.label == summaryBefore },
+            "Progress summary should revert after binary uncheck"
+        )
         binaryButton.tap()
+        XCTAssertTrue(
+            JourneyHelpers.waitForPredicate { summary.label != summaryBefore },
+            "Progress summary should update after binary re-check"
+        )
 
         // 2. Quantity check-in: increment, exact entry sheet, exceed target, verify unit, decrement.
         let qtyAdd = JourneyHelpers.element("today.quantity.add.\(quantityKey)", in: app)
         JourneyHelpers.scrollTo(qtyAdd, in: todayScroll)
         XCTAssertTrue(qtyAdd.waitForExistence(timeout: 3))
         qtyAdd.tap()
+
+        let qtyValue = JourneyHelpers.element("today.quantity.value.\(quantityKey)", in: app)
+        XCTAssertTrue(qtyValue.waitForExistence(timeout: 3))
+        var qtyAfterAdd = ""
+        XCTAssertTrue(
+            JourneyHelpers.waitForPredicate {
+                qtyAfterAdd = "\(qtyValue.label) \(JourneyHelpers.valueString(of: qtyValue))"
+                return qtyAfterAdd.contains("250") && qtyAfterAdd.localizedCaseInsensitiveContains("ml")
+            },
+            "Quantity value should reflect 250 ml after first add (got '\(qtyAfterAdd)')"
+        )
 
         let qtyExact = JourneyHelpers.element("today.quantity.exact.\(quantityKey)", in: app)
         JourneyHelpers.scrollTo(qtyExact, in: todayScroll)
@@ -176,7 +193,6 @@ nonisolated final class JourneysTests: XCTestCase {
         JourneyHelpers.replaceText(in: exactField, with: "750")
         JourneyHelpers.element("today.quantitySheet.save", in: app).tap()
 
-        let qtyValue = JourneyHelpers.element("today.quantity.value.\(quantityKey)", in: app)
         XCTAssertTrue(qtyValue.waitForExistence(timeout: 3))
         var qtyText = ""
         let exactUpdated = JourneyHelpers.waitForPredicate {
@@ -187,27 +203,60 @@ nonisolated final class JourneysTests: XCTestCase {
 
         let qtySubtract = JourneyHelpers.element("today.quantity.subtract.\(quantityKey)", in: app)
         qtySubtract.tap()
+        var qtyAfterSubtract = ""
         XCTAssertTrue(
             JourneyHelpers.waitForPredicate {
-                "\(qtyValue.label) \(JourneyHelpers.valueString(of: qtyValue))" != qtyText
+                qtyAfterSubtract = "\(qtyValue.label) \(JourneyHelpers.valueString(of: qtyValue))"
+                return qtyAfterSubtract.contains("500") && qtyAfterSubtract.localizedCaseInsensitiveContains("ml")
             },
-            "Decrement should decrease quantity total"
+            "Decrement should decrease quantity total to 500 ml (got '\(qtyAfterSubtract)')"
         )
 
         // 3. Quit check-in: clean -> slip -> clean.
         let quitClean = JourneyHelpers.element("today.quit.clean.\(quitKey)", in: app)
         JourneyHelpers.scrollTo(quitClean, in: todayScroll)
         XCTAssertTrue(quitClean.waitForExistence(timeout: 3))
+        let quitCleanBefore = "\(quitClean.isSelected)|\(JourneyHelpers.valueString(of: quitClean))"
+        let summaryBeforeQuit = summary.label
         quitClean.tap()
+        XCTAssertTrue(
+            JourneyHelpers.waitForPredicate {
+                "\(quitClean.isSelected)|\(JourneyHelpers.valueString(of: quitClean))" != quitCleanBefore
+                    || summary.label != summaryBeforeQuit
+            },
+            "Quit clean tap should update quit control state or progress summary"
+        )
+        let summaryAfterClean = summary.label
         let quitSlip = JourneyHelpers.element("today.quit.slip.\(quitKey)", in: app)
         XCTAssertTrue(quitSlip.waitForExistence(timeout: 3))
+        let quitSlipBefore = "\(quitSlip.isSelected)|\(JourneyHelpers.valueString(of: quitSlip))"
         quitSlip.tap()
+        XCTAssertTrue(
+            JourneyHelpers.waitForPredicate {
+                "\(quitSlip.isSelected)|\(JourneyHelpers.valueString(of: quitSlip))" != quitSlipBefore
+                    || summary.label != summaryAfterClean
+            },
+            "Quit slip tap should update quit control state or progress summary"
+        )
+        let summaryAfterSlip = summary.label
         quitClean.tap()
+        XCTAssertTrue(
+            JourneyHelpers.waitForPredicate {
+                summary.label != summaryAfterSlip || summary.label == summaryAfterClean
+            },
+            "Quit clean re-tap should restore clean state"
+        )
 
         // 4. Routine check-in: expand, partial check, full check, uncheck, re-check.
         let routineExpand = JourneyHelpers.element("today.routine.expand.\(routineKey)", in: app)
         JourneyHelpers.scrollTo(routineExpand, in: todayScroll)
         XCTAssertTrue(routineExpand.waitForExistence(timeout: 3))
+        XCTAssertTrue(
+            JourneyHelpers.waitForPredicate {
+                JourneyHelpers.valueString(of: routineExpand) == "0 of 2 steps"
+            },
+            "Initial routine accessibilityValue should be '0 of 2 steps' (got '\(JourneyHelpers.valueString(of: routineExpand))')"
+        )
         routineExpand.tap()
 
         let stepButtons = JourneyHelpers.elements(withPrefix: "today.routine.step.", in: app)
@@ -217,32 +266,38 @@ nonisolated final class JourneysTests: XCTestCase {
         JourneyHelpers.scrollTo(step1, in: todayScroll)
         step1.tap()
 
-        let routineProgress = JourneyHelpers.element("today.routine.progress.\(routineKey)", in: app)
-        XCTAssertTrue(routineProgress.waitForExistence(timeout: 3))
         XCTAssertTrue(
             JourneyHelpers.waitForPredicate {
-                "\(routineProgress.label) \(JourneyHelpers.valueString(of: routineProgress))".contains("1")
+                JourneyHelpers.valueString(of: routineExpand) == "1 of 2 steps"
             },
-            "Partial routine progress should reflect 1 step done"
+            "Partial routine accessibilityValue should be '1 of 2 steps' (got '\(JourneyHelpers.valueString(of: routineExpand))')"
         )
 
         JourneyHelpers.scrollTo(step2, in: todayScroll)
         step2.tap()
         XCTAssertTrue(
             JourneyHelpers.waitForPredicate {
-                "\(routineProgress.label) \(JourneyHelpers.valueString(of: routineProgress))".contains("2")
+                let value = JourneyHelpers.valueString(of: routineExpand)
+                return value == "2 of 2 steps" || value == "Completed, 2 of 2 steps"
             },
-            "Complete routine progress should reflect 2 steps done"
+            "Complete routine accessibilityValue should be '2 of 2 steps' or 'Completed, 2 of 2 steps' (got '\(JourneyHelpers.valueString(of: routineExpand))')"
         )
 
         step2.tap()
         XCTAssertTrue(
             JourneyHelpers.waitForPredicate {
-                "\(routineProgress.label) \(JourneyHelpers.valueString(of: routineProgress))".contains("1")
+                JourneyHelpers.valueString(of: routineExpand) == "1 of 2 steps"
             },
-            "Unchecking a step should reverse routine completion"
+            "Unchecking a step should revert routine accessibilityValue to '1 of 2 steps' (got '\(JourneyHelpers.valueString(of: routineExpand))')"
         )
         step2.tap()
+        XCTAssertTrue(
+            JourneyHelpers.waitForPredicate {
+                let value = JourneyHelpers.valueString(of: routineExpand)
+                return value == "2 of 2 steps" || value == "Completed, 2 of 2 steps"
+            },
+            "Re-checking step should restore routine completion (got '\(JourneyHelpers.valueString(of: routineExpand))')"
+        )
 
         // 5. 280-character note on the checked-in binary habit.
         let noteText280 = String(repeating: "a", count: 277) + "end"
@@ -348,7 +403,7 @@ nonisolated final class JourneysTests: XCTestCase {
         JourneyHelpers.openSection("Insights", in: relaunched)
         let insightRow = JourneyHelpers.element("insights.row.\(habitID.lowercased())", in: relaunched)
         XCTAssertTrue(insightRow.waitForExistence(timeout: 5))
-        XCTAssertTrue(JourneyHelpers.valueString(of: insightRow).contains("1"), "Insights should reflect persisted backfill")
+        XCTAssertTrue(JourneyHelpers.valueString(of: insightRow).contains("current streak 1 day"), "Insights should reflect persisted backfill")
         JourneyHelpers.attachScreenshot(of: relaunched, named: "j3-history-insights-updated", to: self)
     }
 
@@ -371,7 +426,7 @@ nonisolated final class JourneysTests: XCTestCase {
         let row = JourneyHelpers.element("insights.row.\(habitID.lowercased())", in: app)
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         let dailyRowValue = JourneyHelpers.valueString(of: row)
-        XCTAssertTrue(dailyRowValue.contains("days"), "Daily habit streak should use 'days' unit")
+        XCTAssertTrue(dailyRowValue.contains("current streak 1 day"), "Daily habit streak should show 'current streak 1 day'")
         JourneyHelpers.attachScreenshot(of: app, named: "j4-insights-list", to: self)
 
         row.tap()
@@ -428,10 +483,20 @@ nonisolated final class JourneysTests: XCTestCase {
         JourneyHelpers.element("habits.editor.cancel", in: app).tap()
         XCTAssertTrue(JourneyHelpers.element("habits.row.\(removeID)", in: app).waitForExistence(timeout: 3))
 
-        // Confirm both habits remain intact across Today and Insights.
+        // Confirm both habits remain intact across Today, History day detail, and Insights.
         JourneyHelpers.goBack(in: app)
         XCTAssertTrue(JourneyHelpers.element("today.row.\(keepID.lowercased())", in: app).waitForExistence(timeout: 3))
         XCTAssertTrue(JourneyHelpers.element("today.row.\(removeID.lowercased())", in: app).exists)
+        JourneyHelpers.openHistory(in: app)
+        let todayKey = JourneyHelpers.dayKey(daysFromToday: 0)
+        let todayCell = JourneyHelpers.element("history.day.\(todayKey)", in: app)
+        XCTAssertTrue(todayCell.waitForExistence(timeout: 3), "Expected today cell \(todayKey) in History")
+        todayCell.tap()
+        XCTAssertTrue(JourneyHelpers.element("history.detail.view", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(JourneyHelpers.element("today.row.\(keepID.lowercased())", in: app).waitForExistence(timeout: 3))
+        XCTAssertTrue(JourneyHelpers.element("today.row.\(removeID.lowercased())", in: app).exists)
+        JourneyHelpers.goBack(in: app)
+        JourneyHelpers.goBack(in: app)
         JourneyHelpers.openSection("Insights", in: app)
         XCTAssertTrue(JourneyHelpers.element("insights.row.\(keepID.lowercased())", in: app).waitForExistence(timeout: 3))
         XCTAssertTrue(JourneyHelpers.element("insights.row.\(removeID.lowercased())", in: app).exists)
@@ -457,6 +522,15 @@ nonisolated final class JourneysTests: XCTestCase {
         XCTAssertFalse(JourneyHelpers.element("today.row.\(removeID.lowercased())", in: app).exists)
         XCTAssertTrue(JourneyHelpers.element("today.row.\(keepID.lowercased())", in: app).exists)
         JourneyHelpers.attachScreenshot(of: app, named: "j5-after-delete", to: self)
+
+        JourneyHelpers.openHistory(in: app)
+        XCTAssertTrue(todayCell.waitForExistence(timeout: 3), "Expected today cell \(todayKey) in History after delete")
+        todayCell.tap()
+        XCTAssertTrue(JourneyHelpers.element("history.detail.view", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(JourneyHelpers.element("today.row.\(removeID.lowercased())", in: app).exists)
+        XCTAssertTrue(JourneyHelpers.element("today.row.\(keepID.lowercased())", in: app).waitForExistence(timeout: 3))
+        JourneyHelpers.goBack(in: app)
+        JourneyHelpers.goBack(in: app)
 
         JourneyHelpers.openSection("Insights", in: app)
         XCTAssertTrue(JourneyHelpers.element("insights.view", in: app).waitForExistence(timeout: 5))

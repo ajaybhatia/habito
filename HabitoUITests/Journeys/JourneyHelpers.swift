@@ -301,20 +301,44 @@ nonisolated enum JourneyHelpers {
     @MainActor
     static func selectOption(named option: String, via control: XCUIElement, in app: XCUIApplication) {
         XCTAssertTrue(control.waitForExistence(timeout: 3), "Expected picker '\(control.identifier)'")
-        let segmentedOption = control.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", option)).firstMatch
-        if segmentedOption.exists {
-            segmentedOption.tap()
+        let exactPredicate = NSPredicate(format: "label ==[c] %@", option)
+        let containsPredicate = NSPredicate(format: "label CONTAINS[c] %@", option)
+
+        let segmentedExact = control.buttons.matching(exactPredicate).firstMatch
+        if segmentedExact.exists {
+            segmentedExact.tap()
             return
         }
+        let segmentedContains = control.buttons.matching(containsPredicate).firstMatch
+        if segmentedContains.exists {
+            segmentedContains.tap()
+            return
+        }
+
         control.tap()
-        let choiceButton = app.buttons.matching(NSPredicate(format: "label ==[c] %@ OR label CONTAINS[c] %@", option, option)).firstMatch
-        if choiceButton.waitForExistence(timeout: 3) {
-            choiceButton.tap()
-            return
+
+        let scopes: [XCUIElement] = [
+            app.popovers.firstMatch,
+            app.menus.firstMatch,
+            app.sheets.firstMatch,
+            app,
+        ]
+        for scope in scopes {
+            guard scope === app || scope.exists else { continue }
+            for predicate in [exactPredicate, containsPredicate] {
+                let choiceButton = scope.buttons.matching(predicate).firstMatch
+                if choiceButton.waitForExistence(timeout: scope === app ? 3 : 1) {
+                    choiceButton.tap()
+                    return
+                }
+                let choiceCell = scope.cells.matching(predicate).firstMatch
+                if choiceCell.exists {
+                    choiceCell.tap()
+                    return
+                }
+            }
         }
-        let choiceCell = app.cells.matching(NSPredicate(format: "label CONTAINS[c] %@", option)).firstMatch
-        XCTAssertTrue(choiceCell.waitForExistence(timeout: 3), "Expected option '\(option)' for picker '\(control.identifier)'")
-        choiceCell.tap()
+        XCTFail("Expected option '\(option)' for picker '\(control.identifier)'")
     }
 
     @MainActor

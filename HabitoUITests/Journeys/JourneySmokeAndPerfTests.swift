@@ -122,7 +122,6 @@ nonisolated final class JourneysPerfTests: XCTestCase {
             let start = clock.now
             app.launch()
             let ready = JourneyHelpers.element("today.progressRing", in: app).waitForExistence(timeout: 5)
-                || JourneyHelpers.element("today.view", in: app).waitForExistence(timeout: 5)
             let elapsed = start.duration(to: clock.now)
             let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
             XCTAssertTrue(ready, "Today did not become interactive during cold launch sample")
