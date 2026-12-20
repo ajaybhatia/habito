@@ -610,6 +610,25 @@ nonisolated final class TodayQATests: XCTestCase {
         if allowPaste.waitForExistence(timeout: 1) {
             allowPaste.tap()
         }
+        let expectedPrefix = String(text.prefix(4))
+        if !expectedPrefix.isEmpty {
+            let pastedPredicate = NSPredicate(format: "value CONTAINS %@", expectedPrefix)
+            let pastedExpectation = XCTNSPredicateExpectation(predicate: pastedPredicate, object: field)
+            if XCTWaiter.wait(for: [pastedExpectation], timeout: 2) != .completed {
+                // Retry once in case SpringBoard paste menu closed without committing.
+                field.tap()
+                field.press(forDuration: 0.6)
+                if app.menuItems["Paste"].waitForExistence(timeout: 2) {
+                    app.menuItems["Paste"].tap()
+                } else if app.buttons["Paste"].waitForExistence(timeout: 2) {
+                    app.buttons["Paste"].tap()
+                }
+                if allowPaste.waitForExistence(timeout: 1) {
+                    allowPaste.tap()
+                }
+                _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: pastedPredicate, object: field)], timeout: 2)
+            }
+        }
     }
 
     @MainActor
