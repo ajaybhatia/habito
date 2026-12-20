@@ -110,7 +110,7 @@ struct HistoryDayCellView: View {
         .disabled(isFuture)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
-        .accessibilityAddTraits(isToday ? [.isButton, .isSelected] : [.isButton])
+        .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("history.day.\(dayKey.rawValue)")
     }
 

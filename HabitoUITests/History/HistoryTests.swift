@@ -38,10 +38,8 @@ nonisolated final class HistoryTests: XCTestCase {
 
         let weekdays = weekdayHeaderLabels(in: app)
         XCTAssertEqual(weekdays.count, 7, "Calendar header must show 7 weekdays")
-        let mondayName = mondayFirstWeekdayNames().first
-        if let mondayName {
-            XCTAssertEqual(weekdays.first, mondayName, "Calendar must start on Monday")
-        }
+        let expectedWeekdays = mondayFirstWeekdayNames()
+        XCTAssertEqual(weekdays, expectedWeekdays, "Calendar must display Monday-Sunday headers in order")
 
         let currentTitle = monthTitle.label
         attachScreenshot(of: app, named: "history-empty-month")
@@ -73,6 +71,7 @@ nonisolated final class HistoryTests: XCTestCase {
                 futureCell.label.contains("Future date, unavailable"),
                 "Future day cell must expose unavailable VoiceOver label"
             )
+            XCTAssertGreaterThanOrEqual(futureCell.frame.width, 44, "Future day cell must meet 44pt width target")
             XCTAssertGreaterThanOrEqual(futureCell.frame.height, 44, "Future day cell must meet 44pt height target")
 
             futureCell.tap()
@@ -101,6 +100,8 @@ nonisolated final class HistoryTests: XCTestCase {
         let todayCell = app.descendants(matching: .any)["history.day.\(todayKey)"]
         XCTAssertTrue(todayCell.waitForExistence(timeout: 5))
         XCTAssertTrue(todayCell.isEnabled, "Today cell must be selectable")
+        XCTAssertGreaterThanOrEqual(todayCell.frame.width, 44, "Today day cell must meet 44pt width target")
+        XCTAssertGreaterThanOrEqual(todayCell.frame.height, 44, "Today day cell must meet 44pt height target")
         XCTAssertTrue(todayCell.label.contains("Nothing due"), "Empty calendar day should announce Nothing due")
         todayCell.tap()
 
@@ -120,16 +121,29 @@ nonisolated final class HistoryTests: XCTestCase {
         openHistory(in: app)
 
         let todayKey = currentDayKey()
-        let pastKey = pastDayInSameMonth(from: todayKey) ?? todayKey
+        let sameMonthPast = pastDayInSameMonth(from: todayKey)
+        if sameMonthPast == nil {
+            let previousButton = app.buttons["history.month.previous"]
+            XCTAssertTrue(previousButton.waitForExistence(timeout: 3))
+            previousButton.tap()
+        }
+        let pastKey = sameMonthPast ?? addingDays(-1, to: todayKey)
         let pastCell = app.descendants(matching: .any)["history.day.\(pastKey)"]
         XCTAssertTrue(pastCell.waitForExistence(timeout: 5))
         XCTAssertTrue(pastCell.isEnabled)
+        XCTAssertGreaterThanOrEqual(pastCell.frame.width, 44, "Calendar day cell must meet 44pt width target")
         XCTAssertGreaterThanOrEqual(pastCell.frame.height, 44, "Calendar day cell must meet 44pt height target")
         let expectedPastLabel = pastCell.label
         XCTAssertFalse(expectedPastLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        let validStatusLabels = [
+            "All due habits completed",
+            "Some habits completed",
+            "No habits completed",
+            "Nothing due",
+        ]
         XCTAssertTrue(
-            expectedPastLabel.contains("completed") || expectedPastLabel.contains("Nothing due"),
-            "Seeded day cell must expose completion status in VoiceOver label"
+            validStatusLabels.contains { expectedPastLabel.contains($0) },
+            "Seeded day cell must expose an exact completion status label, got: \(expectedPastLabel)"
         )
         attachScreenshot(of: app, named: "history-populated-light")
 
@@ -151,6 +165,11 @@ nonisolated final class HistoryTests: XCTestCase {
         relaunchedApp.launch()
         openHistory(in: relaunchedApp)
 
+        if sameMonthPast == nil {
+            let previousButton = relaunchedApp.buttons["history.month.previous"]
+            XCTAssertTrue(previousButton.waitForExistence(timeout: 3))
+            previousButton.tap()
+        }
         let persistedCell = relaunchedApp.descendants(matching: .any)["history.day.\(pastKey)"]
         XCTAssertTrue(persistedCell.waitForExistence(timeout: 5))
         XCTAssertEqual(persistedCell.label, expectedPastLabel, "Calendar day state should persist across relaunch")
@@ -191,13 +210,17 @@ nonisolated final class HistoryTests: XCTestCase {
         let axPrevious = axApp.buttons["history.month.previous"]
         let axNext = axApp.buttons["history.month.next"]
         XCTAssertTrue(axPrevious.waitForExistence(timeout: 5))
-        XCTAssertGreaterThanOrEqual(axPrevious.frame.height, 44, "AX5 previous month button must meet 44pt target")
-        XCTAssertGreaterThanOrEqual(axNext.frame.height, 44, "AX5 next month button must meet 44pt target")
+        XCTAssertTrue(axApp.staticTexts["history.month.title"].waitForExistence(timeout: 3))
+        XCTAssertGreaterThanOrEqual(axPrevious.frame.width, 44, "AX5 previous month button must meet 44pt width target")
+        XCTAssertGreaterThanOrEqual(axPrevious.frame.height, 44, "AX5 previous month button must meet 44pt height target")
+        XCTAssertGreaterThanOrEqual(axNext.frame.width, 44, "AX5 next month button must meet 44pt width target")
+        XCTAssertGreaterThanOrEqual(axNext.frame.height, 44, "AX5 next month button must meet 44pt height target")
 
         let todayKey = currentDayKey()
         let axTodayCell = axApp.descendants(matching: .any)["history.day.\(todayKey)"]
         XCTAssertTrue(axTodayCell.waitForExistence(timeout: 5))
-        XCTAssertGreaterThanOrEqual(axTodayCell.frame.height, 44, "AX5 day cell must meet 44pt target")
+        XCTAssertGreaterThanOrEqual(axTodayCell.frame.width, 44, "AX5 day cell must meet 44pt width target")
+        XCTAssertGreaterThanOrEqual(axTodayCell.frame.height, 44, "AX5 day cell must meet 44pt height target")
         XCTAssertFalse(axTodayCell.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         attachScreenshot(of: axApp, named: "history-month-ax5")
     }

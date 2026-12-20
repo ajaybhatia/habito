@@ -18,7 +18,8 @@ struct HistoryMonthGridView: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private let dayColumns = Array(repeating: GridItem(.flexible(), spacing: HabitoSpacing.xs), count: 7)
+    private static let gridSpacing: CGFloat = 2
+    private let dayColumns = Array(repeating: GridItem(.flexible(), spacing: gridSpacing), count: 7)
 
     private var legendColumns: [GridItem] {
         [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 180 : 120), spacing: HabitoSpacing.sm, alignment: .leading)]
@@ -29,9 +30,9 @@ struct HistoryMonthGridView: View {
         self.today = today
         self.calendar = calendar
 
-        // Include the start of the ISO week containing the 1st for week-scoped lookback.
+        // Include the full ISO weeks containing the 1st and last day for week-scoped lookback.
         let startKey = month.firstDayKey.weekStart(calendar: calendar).rawValue
-        let endKey = month.lastDayKey(calendar: calendar).rawValue
+        let endKey = min(month.lastDayKey(calendar: calendar).weekEnd(calendar: calendar), today).rawValue
 
         _checkIns = Query(
             filter: #Predicate<HabitCheckIn> {
@@ -48,13 +49,19 @@ struct HistoryMonthGridView: View {
     var body: some View {
         let habitSnapshots = habits.map(\.snapshot)
         let stepSnapshots = steps.map(\.snapshot)
-        let checkInsByDay = Dictionary(grouping: checkIns.compactMap(\.snapshot), by: \.dayKey)
-        let stepCheckInsByDay = Dictionary(grouping: stepCheckIns.compactMap(\.snapshot), by: \.dayKey)
+        let checkInSnapshots = checkIns.compactMap(\.snapshot)
+        let stepCheckInSnapshots = stepCheckIns.compactMap(\.snapshot)
+        let checkInsByWeek = Dictionary(grouping: checkInSnapshots) {
+            $0.dayKey.weekStart(calendar: calendar)
+        }
+        let stepCheckInsByWeek = Dictionary(grouping: stepCheckInSnapshots) {
+            $0.dayKey.weekStart(calendar: calendar)
+        }
         let cells = month.gridDays(calendar: calendar)
         let headers = HistoryMonth.weekdayHeaders(calendar: calendar)
 
         VStack(alignment: .leading, spacing: HabitoSpacing.md) {
-            LazyVGrid(columns: dayColumns, spacing: HabitoSpacing.xs) {
+            LazyVGrid(columns: dayColumns, spacing: Self.gridSpacing) {
                 ForEach(headers) { header in
                     Text(header.symbol)
                         .font(.caption.weight(.semibold))
@@ -65,20 +72,23 @@ struct HistoryMonthGridView: View {
                         .accessibilityLabel(header.fullName)
                 }
             }
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("history.weekdays")
 
-            LazyVGrid(columns: dayColumns, spacing: HabitoSpacing.xs) {
+            LazyVGrid(columns: dayColumns, spacing: Self.gridSpacing) {
                 ForEach(Array(cells.enumerated()), id: \.offset) { _, dayKey in
                     if let dayKey {
                         let isFuture = dayKey > today
+                        let weekKey = dayKey.weekStart(calendar: calendar)
                         let status: CalendarDayStatus = isFuture
                             ? .nothingDue
-                            : HabitStatsEngine.calendarDayStatus(
+                            : Self.calendarDayStatus(
                                 habits: habitSnapshots,
                                 steps: stepSnapshots,
-                                checkIns: checkInsByDay[dayKey] ?? [],
-                                stepCheckIns: stepCheckInsByDay[dayKey] ?? [],
+                                checkIns: checkInsByWeek[weekKey] ?? [],
+                                stepCheckIns: stepCheckInsByWeek[weekKey] ?? [],
                                 on: dayKey,
+                                today: today,
                                 calendar: calendar
                             )
                         HistoryDayCellView(
@@ -102,8 +112,42 @@ struct HistoryMonthGridView: View {
 
             legend
         }
-        .padding(HabitoSpacing.md)
+        .padding(.horizontal, HabitoSpacing.sm)
+        .padding(.vertical, HabitoSpacing.md)
         .habitoSurface(cornerRadius: HabitoRadius.lg)
+    }
+
+    private static func calendarDayStatus(
+        habits: [HabitSnapshot],
+        steps: [StepSnapshot],
+        checkIns: [CheckInSnapshot],
+        stepCheckIns: [StepCheckInSnapshot],
+        on dayKey: DayKey,
+        today: DayKey,
+        calendar: Calendar
+    ) -> CalendarDayStatus {
+        var dueCount = 0
+        var completedCount = 0
+        for habit in habits {
+            let status = HabitStatsEngine.dayStatus(
+                for: habit,
+                steps: steps,
+                checkIns: checkIns,
+                stepCheckIns: stepCheckIns,
+                on: dayKey,
+                today: today,
+                calendar: calendar
+            )
+            guard status != .notDue else { continue }
+            dueCount += 1
+            if status == .completed {
+                completedCount += 1
+            }
+        }
+        guard dueCount > 0 else { return .nothingDue }
+        if completedCount == dueCount { return .allDone }
+        if completedCount == 0 { return .noneDone }
+        return .someDone
     }
 
     private var legend: some View {

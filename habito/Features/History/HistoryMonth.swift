@@ -35,7 +35,17 @@ nonisolated struct HistoryMonth: Equatable, Hashable, Comparable, Sendable {
         guard let target = calendar.date(byAdding: .month, value: offset, to: startDate) else {
             return self
         }
-        return HistoryMonth(dayKey: DayKey.dayKey(for: target, calendar: calendar))
+        let comps = calendar.dateComponents([.era, .year, .month], from: target)
+        let era = comps.era ?? 1
+        let year = comps.year ?? self.year
+        let month = comps.month ?? self.month
+        if era < 1 || year < 1 {
+            return HistoryMonth(year: 1, month: 1)
+        }
+        if era > 1 || year > 9999 {
+            return HistoryMonth(year: 9999, month: 12)
+        }
+        return HistoryMonth(year: year, month: month)
     }
 
     func formattedTitle(calendar: Calendar) -> String {

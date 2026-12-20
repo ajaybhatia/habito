@@ -5,6 +5,7 @@ import SwiftUI
 struct HistoryView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var today: DayKey
     @State private var displayedMonth: HistoryMonth
@@ -35,7 +36,7 @@ struct HistoryView: View {
                 )
                 .id(displayedMonth)
             }
-            .padding(.horizontal, HabitoSpacing.md)
+            .padding(.horizontal, HabitoSpacing.sm)
             .padding(.vertical, HabitoSpacing.lg)
         }
         .background(Color(.habitoBackground))
@@ -56,34 +57,53 @@ struct HistoryView: View {
         .accessibilityIdentifier("history.view")
     }
 
+    @ViewBuilder
     private func monthHeader(calendar: Calendar) -> some View {
-        HStack(spacing: HabitoSpacing.sm) {
-            Button("Previous month", systemImage: "chevron.left") {
-                stepMonth(by: -1, calendar: calendar)
-            }
-            .labelStyle(.iconOnly)
-            .font(.body.weight(.semibold))
-            .frame(minWidth: HabitoMetrics.minTapTarget, minHeight: HabitoMetrics.minTapTarget)
-            .contentShape(.rect)
-            .accessibilityIdentifier("history.month.previous")
+        let title = Text(displayedMonth.formattedTitle(calendar: calendar))
+            .font(.headline)
+            .foregroundStyle(Color(.habitoTextPrimary))
+            .frame(maxWidth: .infinity)
+            .multilineTextAlignment(.center)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("history.month.title")
 
-            Text(displayedMonth.formattedTitle(calendar: calendar))
-                .font(.headline)
-                .foregroundStyle(Color(.habitoTextPrimary))
-                .frame(maxWidth: .infinity)
-                .multilineTextAlignment(.center)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("history.month.title")
+        let previousButton = Button("Previous month", systemImage: "chevron.left") {
+            stepMonth(by: -1, calendar: calendar)
+        }
+        .labelStyle(.iconOnly)
+        .font(.body.weight(.semibold))
+        .frame(minWidth: HabitoMetrics.minTapTarget, minHeight: HabitoMetrics.minTapTarget)
+        .contentShape(.rect)
+        .accessibilityIdentifier("history.month.previous")
 
-            Button("Next month", systemImage: "chevron.right") {
-                stepMonth(by: 1, calendar: calendar)
+        let nextButton = Button("Next month", systemImage: "chevron.right") {
+            stepMonth(by: 1, calendar: calendar)
+        }
+        .labelStyle(.iconOnly)
+        .font(.body.weight(.semibold))
+        .frame(minWidth: HabitoMetrics.minTapTarget, minHeight: HabitoMetrics.minTapTarget)
+        .contentShape(.rect)
+        .disabled(displayedMonth >= currentMonth)
+        .accessibilityIdentifier("history.month.next")
+
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: HabitoSpacing.xs) {
+                    title
+                    HStack(spacing: HabitoSpacing.lg) {
+                        previousButton
+                        Spacer(minLength: HabitoSpacing.sm)
+                        nextButton
+                    }
+                }
+                .padding(.vertical, HabitoSpacing.xs)
+            } else {
+                HStack(spacing: HabitoSpacing.sm) {
+                    previousButton
+                    title
+                    nextButton
+                }
             }
-            .labelStyle(.iconOnly)
-            .font(.body.weight(.semibold))
-            .frame(minWidth: HabitoMetrics.minTapTarget, minHeight: HabitoMetrics.minTapTarget)
-            .contentShape(.rect)
-            .disabled(displayedMonth >= currentMonth)
-            .accessibilityIdentifier("history.month.next")
         }
         .padding(.horizontal, HabitoSpacing.xs)
         .habitoSurface(cornerRadius: HabitoRadius.md)
