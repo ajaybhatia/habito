@@ -141,9 +141,12 @@ struct DayTimelineView: View {
                             : "No habits were scheduled for \(InsightFormatting.formattedDay(dayKey, calendar: calendar))."
                 )
                 if let emptyStateIdentifier {
-                    emptyState
-                        .accessibilityElement(children: .contain)
-                        .accessibilityIdentifier(emptyStateIdentifier)
+                    VStack(spacing: 0) {
+                        emptyState
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier(emptyStateIdentifier)
                 } else {
                     emptyState
                 }
