@@ -5,10 +5,12 @@ struct HabitColorPicker: View {
     @Binding var selection: HabitColor
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .caption) private var swatchSize: CGFloat = 34
+    @ScaledMetric(relativeTo: .caption) private var ringSize: CGFloat = 42
 
-    private let columns = [
-        GridItem(.adaptive(minimum: HabitoMetrics.minTapTarget + 4), spacing: HabitoSpacing.sm)
-    ]
+    private var columns: [GridItem] {
+        [GridItem(.adaptive(minimum: max(HabitoMetrics.minTapTarget + 4, ringSize + 6)), spacing: HabitoSpacing.sm)]
+    }
 
     var body: some View {
         LazyVGrid(columns: columns, spacing: HabitoSpacing.sm) {
@@ -22,7 +24,7 @@ struct HabitColorPicker: View {
                     ZStack {
                         Circle()
                             .fill(habitColor.color)
-                            .frame(width: 34, height: 34)
+                            .frame(width: swatchSize, height: swatchSize)
                         if isSelected {
                             Image(systemName: "checkmark")
                                 .font(.caption.weight(.bold))
@@ -32,13 +34,13 @@ struct HabitColorPicker: View {
                     }
                     .frame(
                         maxWidth: .infinity,
-                        minHeight: HabitoMetrics.minTapTarget
+                        minHeight: max(HabitoMetrics.minTapTarget, ringSize)
                     )
                     .overlay {
                         if isSelected {
                             Circle()
                                 .strokeBorder(habitColor.color, lineWidth: 2)
-                                .frame(width: 42, height: 42)
+                                .frame(width: ringSize, height: ringSize)
                         }
                     }
                     .contentShape(.rect)

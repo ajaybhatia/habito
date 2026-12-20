@@ -12,6 +12,7 @@ struct HabitRowView: View {
     let onMoveDown: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 36
 
     private var tint: Color {
         HabitColor(rawValue: habit.colorName)?.color ?? .accentColor
@@ -94,7 +95,7 @@ struct HabitRowView: View {
         Image(systemName: habit.iconName)
             .font(.body.weight(.semibold))
             .foregroundStyle(tint)
-            .frame(width: 36, height: 36)
+            .frame(width: iconSize, height: iconSize)
             .background(tint.opacity(0.14), in: .rect(cornerRadius: HabitoRadius.sm))
             .accessibilityHidden(true)
     }

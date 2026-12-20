@@ -340,14 +340,15 @@ nonisolated final class HabitsTests: XCTestCase {
 
         deleteGroup(named: groupB, in: relaunched)
         XCTAssertTrue(relaunched.staticTexts[groupB].waitForNonExistence(timeout: 3))
-        XCTAssertTrue(waitForHabitRow(named: habitA, in: relaunched))
-        XCTAssertTrue(waitForHabitRow(named: habitB, in: relaunched))
         let ungroupedHeader = scrollToElement(
             relaunched.staticTexts["habits.section.ungrouped"].firstMatch,
             in: relaunched,
-            scrollUp: true
+            scrollUp: true,
+            maxSwipes: 20
         )
         XCTAssertEqual(ungroupedHeader.label, "Ungrouped")
+        XCTAssertTrue(waitForHabitRow(named: habitA, in: relaunched))
+        XCTAssertTrue(waitForHabitRow(named: habitB, in: relaunched))
 
         // Clean up
         deleteHabit(named: habitA, in: relaunched)
@@ -399,6 +400,7 @@ nonisolated final class HabitsTests: XCTestCase {
         createGroup(named: "Health \(suffix)", in: lightApp)
         createHabit(named: "Walk \(suffix)", groupName: "Health \(suffix)", in: lightApp)
 
+        let defaultRowHeight = habitRow(named: "Walk \(suffix)", in: lightApp).frame.height
         attachScreenshot(lightApp, name: "habits-list-light")
         openNewHabit(in: lightApp)
         selectScheduleSegment("Weekdays", in: lightApp)
@@ -425,10 +427,12 @@ nonisolated final class HabitsTests: XCTestCase {
         axApp.launchArguments = [
             "-habitoDebugHabitsView",
             "-UIPreferredContentSizeCategoryName",
-            "UICTContentSizeCategoryAccessibilityExtraExtraExtraLarge",
+            "UICTContentSizeCategoryAccessibilityXXXL",
         ]
         axApp.launch()
         XCTAssertTrue(axApp.navigationBars["Habits"].waitForExistence(timeout: 5))
+        let axRow = scrollToElement(habitRow(named: "Walk \(suffix)", in: axApp), in: axApp)
+        XCTAssertGreaterThan(axRow.frame.height, defaultRowHeight, "AX5 row height must grow beyond default size")
         attachScreenshot(axApp, name: "habits-list-ax5")
 
         openNewHabit(in: axApp)
@@ -521,8 +525,7 @@ nonisolated final class HabitsTests: XCTestCase {
 
     @MainActor
     private func deleteGroup(named name: String, in app: XCUIApplication) {
-        let menu = groupMenuButton(named: name, in: app)
-        XCTAssertTrue(menu.waitForExistence(timeout: 3))
+        let menu = scrollToElement(groupMenuButton(named: name, in: app), in: app, scrollUp: true, maxSwipes: 20)
         menu.tap()
         let deleteItem = app.buttons["Delete Group"].firstMatch
         XCTAssertTrue(deleteItem.waitForExistence(timeout: 3))
