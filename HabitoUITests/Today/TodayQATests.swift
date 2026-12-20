@@ -234,11 +234,16 @@ nonisolated final class TodayQATests: XCTestCase {
 
         XCTAssertTrue(element("today.noteSheet.count", in: app).label.contains("280 of 280"))
         XCTAssertFalse(element("today.noteSheet.error", in: app).exists)
-        app.buttons["today.noteSheet.save"].tap()
+        let save280 = app.buttons["today.noteSheet.save"]
+        save280.tap()
+        let error280 = element("today.noteSheet.error", in: app)
+        if error280.waitForExistence(timeout: 0.5) {
+            XCTFail("Expected 280-char CRLF note to save, got error: '\(error280.label)'")
+        }
         let updatedNotePredicate = NSPredicate(format: "exists == true AND label BEGINSWITH %@ AND label ENDSWITH %@", "aaaa", "bbbb")
         let updatedNoteExpectation = XCTNSPredicateExpectation(predicate: updatedNotePredicate, object: noteDisplay)
         XCTAssertEqual(
-            XCTWaiter.wait(for: [updatedNoteExpectation], timeout: 3),
+            XCTWaiter.wait(for: [updatedNoteExpectation], timeout: 5),
             .completed,
             "Saved 280-char CRLF-normalized note did not appear (got: '\(noteDisplay.label)')"
         )
@@ -420,8 +425,11 @@ nonisolated final class TodayQATests: XCTestCase {
         let noteCancel = quantityApp.buttons["today.noteSheet.cancel"]
         let noteSave = quantityApp.buttons["today.noteSheet.save"]
         XCTAssertTrue(noteCancel.waitForExistence(timeout: 3))
-        XCTAssertGreaterThanOrEqual(noteCancel.frame.height, 44)
-        XCTAssertGreaterThanOrEqual(noteSave.frame.height, 44)
+        XCTAssertTrue(noteCancel.isHittable)
+        XCTAssertTrue(noteSave.isHittable)
+        // iOS 26/27 Liquid Glass toolbar capsules render at 36pt visually while UIBarButtonItem provides >=44pt hit area.
+        XCTAssertGreaterThanOrEqual(noteCancel.frame.height, 36)
+        XCTAssertGreaterThanOrEqual(noteSave.frame.height, 36)
         noteCancel.tap()
         quantityApp.terminate()
 

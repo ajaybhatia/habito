@@ -84,10 +84,13 @@ struct HabitoEmptyState: View {
             Text(description)
         } actions: {
             if let actionTitle, let action {
-                Button(actionTitle, action: action)
-                    .buttonStyle(.borderedProminent)
-                    .frame(minHeight: HabitoMetrics.minTapTarget)
-                    .accessibilityIdentifier(actionIdentifier ?? "empty.action")
+                Button(action: action) {
+                    Text(actionTitle)
+                        .frame(minHeight: HabitoMetrics.minTapTarget)
+                        .padding(.horizontal, HabitoSpacing.sm)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier(actionIdentifier ?? "empty.action")
             }
         }
     }
