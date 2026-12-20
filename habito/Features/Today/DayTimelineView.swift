@@ -260,13 +260,14 @@ struct DayTimelineView: View {
         let fraction = progress.fraction ?? 0
         let summaryText = TodayFormatting.progressSummary(progress)
         let subtitleText: String = {
+            let formattedDay = InsightFormatting.formattedDay(dayKey, calendar: calendar)
             if isFuture {
-                return "Upcoming day · read only"
+                return "\(formattedDay) · upcoming, read only"
             }
             if progress.total > 0 && progress.done == progress.total {
-                return dayKey == today ? "All done for today" : "All done"
+                return dayKey == today ? "All done for today" : "All done · \(formattedDay)"
             }
-            return InsightFormatting.formattedDay(dayKey, calendar: calendar)
+            return formattedDay
         }()
 
         let ring = ProgressRing(
@@ -441,8 +442,12 @@ struct DayTimelineView: View {
         do {
             try repository.deleteHabit(id: habit.id)
             successHapticTrigger += 1
+        } catch let error as ValidationError {
+            errorMessage = error.errorDescription ?? StoreError.saveFailed.errorDescription
+        } catch let error as StoreError {
+            errorMessage = error.errorDescription ?? StoreError.saveFailed.errorDescription
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = StoreError.saveFailed.errorDescription
         }
     }
 
@@ -450,8 +455,12 @@ struct DayTimelineView: View {
         do {
             try action()
             successHapticTrigger += 1
+        } catch let error as ValidationError {
+            errorMessage = error.errorDescription ?? StoreError.saveFailed.errorDescription
+        } catch let error as StoreError {
+            errorMessage = error.errorDescription ?? StoreError.saveFailed.errorDescription
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = StoreError.saveFailed.errorDescription
         }
     }
 }

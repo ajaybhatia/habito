@@ -20,8 +20,14 @@ struct CheckInNoteSheet: View {
         _noteText = State(initialValue: initialNote ?? "")
     }
 
+    private var normalizedNoteText: String {
+        noteText
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+    }
+
     private var trimmedLength: Int {
-        noteText.trimmingCharacters(in: .whitespacesAndNewlines).count
+        normalizedNoteText.trimmingCharacters(in: .whitespacesAndNewlines).count
     }
 
     private var isOverLimit: Bool {
@@ -101,14 +107,15 @@ struct CheckInNoteSheet: View {
 
     private func save() {
         do {
-            let normalized = noteText
-                .replacingOccurrences(of: "\r\n", with: "\n")
-                .replacingOccurrences(of: "\r", with: "\n")
-            let validated = try HabitValidator.validateNote(normalized)
+            let validated = try HabitValidator.validateNote(normalizedNoteText)
             try onSave(validated)
             dismiss()
+        } catch let error as ValidationError {
+            errorMessage = error.errorDescription ?? StoreError.saveFailed.errorDescription
+        } catch let error as StoreError {
+            errorMessage = error.errorDescription ?? StoreError.saveFailed.errorDescription
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = StoreError.saveFailed.errorDescription
         }
     }
 }

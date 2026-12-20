@@ -33,7 +33,7 @@ struct QuantityEntrySheet: View {
                             .focused($isFieldFocused)
                             .monospacedDigit()
                             .frame(minHeight: HabitoMetrics.minTapTarget)
-                            .accessibilityLabel("Total \(unit)")
+                            .accessibilityLabel(unit.isEmpty ? "Total" : "Total \(unit)")
                             .accessibilityIdentifier("today.quantitySheet.field")
 
                         if !unit.isEmpty {
@@ -93,8 +93,12 @@ struct QuantityEntrySheet: View {
         do {
             try onSave(parsed)
             dismiss()
+        } catch let error as ValidationError {
+            errorMessage = error.errorDescription ?? StoreError.saveFailed.errorDescription
+        } catch let error as StoreError {
+            errorMessage = error.errorDescription ?? StoreError.saveFailed.errorDescription
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = StoreError.saveFailed.errorDescription
         }
     }
 }

@@ -501,11 +501,12 @@ nonisolated final class TodayQATests: XCTestCase {
     @MainActor
     private static func resetPerfDataIfNeeded() {
         guard didSeedPerf else { return }
-        let resetApp = XCUIApplication()
-        resetApp.launchArguments = ["-habitoSeedReset"]
-        resetApp.launch()
-        _ = resetApp.tabBars.firstMatch.waitForExistence(timeout: 5)
-            || resetApp.navigationBars.firstMatch.waitForExistence(timeout: 5)
+        let app = XCUIApplication()
+        defer { app.terminate() }
+        app.launchArguments = ["-habitoSeedReset"]
+        app.launch()
+        _ = app.tabBars.firstMatch.waitForExistence(timeout: 5)
+            || app.navigationBars.firstMatch.waitForExistence(timeout: 5)
         didSeedPerf = false
     }
 

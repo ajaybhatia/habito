@@ -32,7 +32,7 @@ struct TodayHabitRow: View {
     }
 
     private var isDoneForWeek: Bool {
-        (weeklyProgress?.met ?? false) && !isCompletedOnDay
+        (weeklyProgress?.met ?? false) && !isCompletedOnDay && currentQuitState != .slipped
     }
 
     private var isVisuallyDone: Bool {
@@ -205,9 +205,10 @@ struct TodayHabitRow: View {
         disableAdd: Bool
     ) -> some View {
         let formattedStep = TodayFormatting.quantityNumber(increment)
-        let currentText = "\(TodayFormatting.quantityNumber(currentQuantity)) \(unit)"
-        let nextAfterSubtract = "\(TodayFormatting.quantityNumber(max(0, currentQuantity - increment))) \(unit)"
-        let nextAfterAdd = "\(TodayFormatting.quantityNumber(currentQuantity + increment)) \(unit)"
+        let unitSuffix = unit.isEmpty ? "" : " \(unit)"
+        let currentText = "\(TodayFormatting.quantityNumber(currentQuantity))\(unitSuffix)"
+        let nextAfterSubtract = "\(TodayFormatting.quantityNumber(max(0, currentQuantity - increment)))\(unitSuffix)"
+        let nextAfterAdd = "\(TodayFormatting.quantityNumber(currentQuantity + increment))\(unitSuffix)"
 
         return HStack(spacing: HabitoSpacing.xs) {
             Button {
@@ -221,7 +222,7 @@ struct TodayHabitRow: View {
             .buttonStyle(.borderless)
             .tint(Color(.habitoTextSecondary))
             .disabled(disableSubtract)
-            .accessibilityLabel("Decrease \(habit.name) by \(formattedStep) \(unit)")
+            .accessibilityLabel("Decrease \(habit.name) by \(formattedStep)\(unitSuffix)")
             .accessibilityValue(currentText)
             .accessibilityHint("Sets total to \(nextAfterSubtract)")
             .accessibilityIdentifier("today.quantity.subtract.\(habitID)")
@@ -237,7 +238,7 @@ struct TodayHabitRow: View {
             .buttonStyle(.borderless)
             .tint(tint)
             .disabled(disableAdd)
-            .accessibilityLabel("Increase \(habit.name) by \(formattedStep) \(unit)")
+            .accessibilityLabel("Increase \(habit.name) by \(formattedStep)\(unitSuffix)")
             .accessibilityValue(currentText)
             .accessibilityHint("Sets total to \(nextAfterAdd)")
             .accessibilityIdentifier("today.quantity.add.\(habitID)")
@@ -277,7 +278,7 @@ struct TodayHabitRow: View {
                 iconBadge
                 habitTitleBlock
                 Spacer(minLength: HabitoSpacing.xs)
-                if isClean || isDoneForWeek {
+                if isClean {
                     Image(systemName: "checkmark.shield.fill")
                         .font(.title3)
                         .foregroundStyle(Color(.habitForest))
@@ -286,6 +287,11 @@ struct TodayHabitRow: View {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.title3)
                         .foregroundStyle(Color(.habitCoral))
+                        .accessibilityHidden(true)
+                } else if isDoneForWeek {
+                    Image(systemName: "checkmark.shield.fill")
+                        .font(.title3)
+                        .foregroundStyle(Color(.habitForest))
                         .accessibilityHidden(true)
                 }
             }
@@ -387,7 +393,7 @@ struct TodayHabitRow: View {
                                 .foregroundStyle(Color(.habitoTextPrimary))
                                 .multilineTextAlignment(.leading)
 
-                            if isVisuallyDone {
+                            if isCompletedOnDay {
                                 Image(systemName: "checkmark.circle.fill")
                                     .font(.subheadline)
                                     .foregroundStyle(tint)
@@ -397,7 +403,7 @@ struct TodayHabitRow: View {
 
                         Text(progressText)
                             .font(.subheadline)
-                            .foregroundStyle(isVisuallyDone ? tint : Color(.habitoTextSecondary))
+                            .foregroundStyle(isCompletedOnDay ? tint : Color(.habitoTextSecondary))
                             .monospacedDigit()
                             .accessibilityIdentifier("today.routine.progress.\(habitID)")
 
@@ -418,7 +424,11 @@ struct TodayHabitRow: View {
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(habit.name)
-            .accessibilityValue(isVisuallyDone ? "Completed, \(progressText)" : progressText)
+            .accessibilityValue(
+                isCompletedOnDay
+                    ? "Completed, \(progressText)"
+                    : (isDoneForWeek ? "Done for week, \(progressText)" : progressText)
+            )
             .accessibilityHint(isExpanded ? "Collapses steps" : "Expands steps")
             .accessibilityIdentifier("today.routine.expand.\(habitID)")
 

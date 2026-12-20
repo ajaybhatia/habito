@@ -92,8 +92,12 @@ struct TodayView: View {
         do {
             try repository.createHabit(template.draft)
             successHapticTrigger += 1
+        } catch let error as ValidationError {
+            errorMessage = error.errorDescription ?? StoreError.saveFailed.errorDescription
+        } catch let error as StoreError {
+            errorMessage = error.errorDescription ?? StoreError.saveFailed.errorDescription
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = StoreError.saveFailed.errorDescription
         }
     }
 
