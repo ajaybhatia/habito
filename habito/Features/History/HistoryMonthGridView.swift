@@ -29,7 +29,7 @@ struct HistoryMonthGridView: View {
         self.today = today
         self.calendar = calendar
 
-        // Include the Monday of the week containing the 1st for week-scoped lookback.
+        // Include the start of the ISO week containing the 1st for week-scoped lookback.
         let startKey = month.firstDayKey.weekStart(calendar: calendar).rawValue
         let endKey = month.lastDayKey(calendar: calendar).rawValue
 
@@ -59,6 +59,8 @@ struct HistoryMonthGridView: View {
                     Text(header.symbol)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Color(.habitoTextSecondary))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                         .frame(maxWidth: .infinity)
                         .accessibilityLabel(header.fullName)
                 }

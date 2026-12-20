@@ -48,7 +48,7 @@ nonisolated struct HistoryMonth: Equatable, Hashable, Comparable, Sendable {
     func gridDays(calendar: Calendar) -> [DayKey?] {
         let first = firstDayKey
         let dayCount = calendar.range(of: .day, in: .month, for: first.date(calendar: calendar))?.count ?? 28
-        let leadingEmpty = first.isoWeekday(calendar: calendar) - 1
+        let leadingEmpty = (calendar.component(.weekday, from: first.date(calendar: calendar)) - calendar.firstWeekday + 7) % 7
         var cells: [DayKey?] = Array(repeating: nil, count: leadingEmpty)
         for day in 1...dayCount {
             cells.append(DayKey(year: year, month: month, day: day))

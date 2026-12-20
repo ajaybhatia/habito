@@ -33,13 +33,13 @@ struct HistoryDayCellView: View {
     }
 
     private var strokeColor: Color {
-        if isFuture { return Color(.habitoTextSecondary).opacity(0.25) }
+        if isFuture { return Color(.habitoTextSecondary).opacity(0.4) }
         if isToday { return .accentColor }
         switch status {
         case .allDone: return Color(.habitForest)
         case .someDone: return Color(.habitAmber)
         case .noneDone: return Color(.habitCoral).opacity(0.8)
-        case .nothingDue: return Color(.habitoTextSecondary).opacity(0.45)
+        case .nothingDue: return Color(.habitoTextSecondary).opacity(0.7)
         }
     }
 
@@ -81,15 +81,19 @@ struct HistoryDayCellView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
 
+                let cappedSymbolSize = min(symbolSize, 24)
                 if isFuture {
                     Color.clear
-                        .frame(height: symbolSize)
+                        .frame(height: cappedSymbolSize)
                         .accessibilityHidden(true)
                 } else {
                     Image(systemName: Self.symbolName(for: status))
+                        .resizable()
+                        .scaledToFit()
                         .font(.caption2.bold())
                         .foregroundStyle(statusColor)
-                        .frame(height: symbolSize)
+                        .frame(maxWidth: cappedSymbolSize, maxHeight: cappedSymbolSize)
+                        .frame(height: cappedSymbolSize)
                         .accessibilityHidden(true)
                 }
             }
@@ -100,7 +104,6 @@ struct HistoryDayCellView: View {
                 RoundedRectangle(cornerRadius: HabitoRadius.sm)
                     .strokeBorder(strokeColor, style: strokeStyle)
             }
-            .opacity(isFuture ? 0.45 : 1)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

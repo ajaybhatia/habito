@@ -13,12 +13,16 @@ struct HistoryDayDetailView: View {
     @Query private var checkIns: [HabitCheckIn]
     @Query private var stepCheckIns: [RoutineStepCheckIn]
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     init(dayKey: DayKey, today: DayKey, calendar: Calendar = DayKey.isoCalendar()) {
         self.dayKey = dayKey
         self.today = today
         self.calendar = calendar
 
-        let key = dayKey.rawValue
+        // Include the full week containing dayKey so .timesPerWeek statuses evaluate accurately.
+        let weekStart = dayKey.weekStart(calendar: calendar).rawValue
+        let weekEnd = dayKey.weekEnd(calendar: calendar).rawValue
         _habits = Query(
             filter: #Predicate<Habit> { $0.deletedAt == nil },
             sort: [
@@ -27,10 +31,14 @@ struct HistoryDayDetailView: View {
             ]
         )
         _checkIns = Query(
-            filter: #Predicate<HabitCheckIn> { $0.dayKey == key && $0.deletedAt == nil }
+            filter: #Predicate<HabitCheckIn> {
+                $0.dayKey >= weekStart && $0.dayKey <= weekEnd && $0.deletedAt == nil
+            }
         )
         _stepCheckIns = Query(
-            filter: #Predicate<RoutineStepCheckIn> { $0.dayKey == key && $0.deletedAt == nil }
+            filter: #Predicate<RoutineStepCheckIn> {
+                $0.dayKey >= weekStart && $0.dayKey <= weekEnd && $0.deletedAt == nil
+            }
         )
     }
 
@@ -81,7 +89,7 @@ struct HistoryDayDetailView: View {
         } else {
             List {
                 ForEach(dueHabits) { habit in
-                    let checkIn = checkInSnapshots.first { $0.habitID == habit.id }
+                    let checkIn = checkInSnapshots.first { $0.habitID == habit.id && $0.dayKey == dayKey }
                     let status = HabitStatsEngine.dayStatus(
                         for: habit,
                         steps: stepSnapshots,
@@ -94,27 +102,36 @@ struct HistoryDayDetailView: View {
                     let tint = (habit.color ?? .teal).color
 
                     VStack(alignment: .leading, spacing: HabitoSpacing.xs) {
-                        HStack(spacing: HabitoSpacing.md) {
-                            Image(systemName: habit.iconName)
-                                .font(.body)
-                                .foregroundStyle(tint)
-                                .accessibilityHidden(true)
+                        Group {
+                            if dynamicTypeSize.isAccessibilitySize {
+                                VStack(alignment: .leading, spacing: HabitoSpacing.xs) {
+                                    Image(systemName: habit.iconName)
+                                        .font(.body)
+                                        .foregroundStyle(tint)
+                                        .accessibilityHidden(true)
 
-                            Text(habit.name)
-                                .font(.body)
-                                .foregroundStyle(Color(.habitoTextPrimary))
+                                    Text(habit.name)
+                                        .font(.body)
+                                        .foregroundStyle(Color(.habitoTextPrimary))
 
-                            Spacer(minLength: HabitoSpacing.sm)
-
-                            if habit.kind == .quit, let quitState = ScheduleEngine.quitState(habitID: habit.id, checkIns: checkInSnapshots, on: dayKey) {
-                                HabitoBadge(
-                                    text: quitState == .clean ? "Clean" : "Slipped",
-                                    tint: quitState == .clean ? Color(.habitForest) : Color(.habitCoral)
-                                )
+                                    rowStatus(for: habit, status: status, checkInSnapshots: checkInSnapshots, dayKey: dayKey)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             } else {
-                                Text(InsightFormatting.dayStatusLabel(status))
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(Color(.habitoTextSecondary))
+                                HStack(spacing: HabitoSpacing.md) {
+                                    Image(systemName: habit.iconName)
+                                        .font(.body)
+                                        .foregroundStyle(tint)
+                                        .accessibilityHidden(true)
+
+                                    Text(habit.name)
+                                        .font(.body)
+                                        .foregroundStyle(Color(.habitoTextPrimary))
+
+                                    Spacer(minLength: HabitoSpacing.sm)
+
+                                    rowStatus(for: habit, status: status, checkInSnapshots: checkInSnapshots, dayKey: dayKey)
+                                }
                             }
                         }
 
@@ -134,6 +151,25 @@ struct HistoryDayDetailView: View {
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
+        }
+    }
+
+    @ViewBuilder
+    private func rowStatus(
+        for habit: HabitSnapshot,
+        status: HabitDayStatus,
+        checkInSnapshots: [CheckInSnapshot],
+        dayKey: DayKey
+    ) -> some View {
+        if habit.kind == .quit, let quitState = ScheduleEngine.quitState(habitID: habit.id, checkIns: checkInSnapshots, on: dayKey) {
+            HabitoBadge(
+                text: quitState == .clean ? "Clean" : "Slipped",
+                tint: quitState == .clean ? Color(.habitForest) : Color(.habitCoral)
+            )
+        } else {
+            Text(InsightFormatting.dayStatusLabel(status))
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Color(.habitoTextSecondary))
         }
     }
 }
