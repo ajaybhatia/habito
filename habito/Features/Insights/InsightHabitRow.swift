@@ -5,6 +5,7 @@ struct InsightHabitRow: View {
     let stats: HabitStats
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 36
 
     private var tint: Color {
         (habit.color ?? .teal).color
@@ -26,7 +27,7 @@ struct InsightHabitRow: View {
         Image(systemName: habit.iconName)
             .font(.body)
             .foregroundStyle(tint)
-            .frame(width: 36, height: 36)
+            .frame(width: iconSize, height: iconSize)
             .background(tint.opacity(SemanticPalette.badgeFillOpacity), in: .rect(cornerRadius: HabitoRadius.sm))
             .accessibilityHidden(true)
     }
@@ -42,34 +43,26 @@ struct InsightHabitRow: View {
         }
     }
 
-    private var metricsHorizontal: some View {
-        VStack(alignment: .trailing, spacing: 2) {
+    private func metrics(alignment: HorizontalAlignment, compact: Bool) -> some View {
+        VStack(alignment: alignment, spacing: 2) {
             Text(streakLabel)
                 .font(.subheadline.bold())
                 .foregroundStyle(Color(.habitoTextPrimary))
                 .monospacedDigit()
-            Text(rateLabel)
+            Text(compact ? rateLabel : "\(rateLabel) · 30d")
                 .font(.subheadline)
                 .foregroundStyle(Color(.habitoTextSecondary))
                 .monospacedDigit()
         }
-        .fixedSize(horizontal: true, vertical: false)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        Group {
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: HabitoSpacing.xs) {
                     iconBadge
                     titleBlock
-                    Text(streakLabel)
-                        .font(.subheadline.bold())
-                        .foregroundStyle(Color(.habitoTextPrimary))
-                        .monospacedDigit()
-                    Text("\(rateLabel) · 30d")
-                        .font(.subheadline)
-                        .foregroundStyle(Color(.habitoTextSecondary))
-                        .monospacedDigit()
+                    metrics(alignment: .leading, compact: false)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
@@ -77,7 +70,8 @@ struct InsightHabitRow: View {
                     iconBadge
                     titleBlock
                     Spacer(minLength: HabitoSpacing.sm)
-                    metricsHorizontal
+                    metrics(alignment: .trailing, compact: true)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
             }
         }

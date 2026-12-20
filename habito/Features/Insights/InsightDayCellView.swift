@@ -6,6 +6,7 @@ struct InsightDayCellView: View {
     let calendar: Calendar
 
     @ScaledMetric(relativeTo: .caption) private var notDueDotSize: CGFloat = 5
+    @ScaledMetric(relativeTo: .caption) private var symbolSize: CGFloat = 14
 
     private var statusColor: Color {
         switch cell.status {
@@ -49,9 +50,9 @@ struct InsightDayCellView: View {
         case .slipped:
             Color(.habitCoral)
         case .missed:
-            Color(.habitoTextSecondary).opacity(0.45)
+            Color(.habitoTextSecondary)
         case .notDue:
-            Color(.habitoTextSecondary).opacity(0.25)
+            Color(.habitoTextSecondary).opacity(0.7)
         }
     }
 
@@ -59,7 +60,7 @@ struct InsightDayCellView: View {
     private var statusSymbol: some View {
         if cell.status == .notDue {
             Circle()
-                .fill(statusColor.opacity(0.6))
+                .fill(statusColor)
                 .frame(width: notDueDotSize, height: notDueDotSize)
                 .accessibilityHidden(true)
         } else {
@@ -80,7 +81,7 @@ struct InsightDayCellView: View {
                 .minimumScaleFactor(0.7)
 
             statusSymbol
-                .frame(height: 14)
+                .frame(height: symbolSize)
         }
         .frame(maxWidth: .infinity, minHeight: HabitoMetrics.minTapTarget)
         .padding(.vertical, HabitoSpacing.xs)

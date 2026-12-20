@@ -13,6 +13,8 @@ struct HabitInsightDetailView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @ScaledMetric(relativeTo: .caption) private var notDueDotSize: CGFloat = 6
+    @ScaledMetric(relativeTo: .caption) private var legendSymbolSize: CGFloat = 14
+    @ScaledMetric(relativeTo: .title3) private var headerIconSize: CGFloat = 44
     @State private var today = DayKey.dayKey(for: Date(), calendar: DayKey.isoCalendar())
 
     init(habitID: UUID) {
@@ -92,7 +94,6 @@ struct HabitInsightDetailView: View {
                         value: InsightFormatting.streakText(count: stats.currentStreak, unit: stats.streakUnit, kind: habit.kind),
                         subtitle: nil,
                         systemImage: "flame",
-                        tint: tint,
                         accessibilityID: "insights.detail.currentStreak"
                     )
                     InsightMetricCard(
@@ -100,7 +101,6 @@ struct HabitInsightDetailView: View {
                         value: InsightFormatting.streakText(count: stats.bestStreak, unit: stats.streakUnit, kind: habit.kind),
                         subtitle: nil,
                         systemImage: "trophy",
-                        tint: tint,
                         accessibilityID: "insights.detail.bestStreak"
                     )
                     InsightMetricCard(
@@ -108,7 +108,6 @@ struct HabitInsightDetailView: View {
                         value: InsightFormatting.completionRateText(stats.rate7),
                         subtitle: InsightFormatting.completionRateSubtitle(stats.rate7, unit: stats.streakUnit),
                         systemImage: "7.calendar",
-                        tint: tint,
                         accessibilityID: "insights.detail.rate7"
                     )
                     InsightMetricCard(
@@ -116,7 +115,6 @@ struct HabitInsightDetailView: View {
                         value: InsightFormatting.completionRateText(stats.rate30),
                         subtitle: InsightFormatting.completionRateSubtitle(stats.rate30, unit: stats.streakUnit),
                         systemImage: "calendar",
-                        tint: tint,
                         accessibilityID: "insights.detail.rate30"
                     )
                 }
@@ -131,7 +129,7 @@ struct HabitInsightDetailView: View {
         let icon = Image(systemName: habit.iconName)
             .font(.title3)
             .foregroundStyle(tint)
-            .frame(width: 44, height: 44)
+            .frame(width: headerIconSize, height: headerIconSize)
             .background(tint.opacity(SemanticPalette.badgeFillOpacity), in: .rect(cornerRadius: HabitoRadius.md))
             .accessibilityHidden(true)
 
@@ -160,7 +158,7 @@ struct HabitInsightDetailView: View {
                 lineWidth: 5,
                 accessibilityTitle: "30-day completion"
             )
-            .frame(width: 44, height: 44)
+            .frame(width: headerIconSize, height: headerIconSize)
         }
 
         return ViewThatFits(in: .horizontal) {
@@ -227,15 +225,15 @@ struct HabitInsightDetailView: View {
                 HStack(spacing: HabitoSpacing.xs) {
                     if item.status == .notDue {
                         Circle()
-                            .fill(item.color.opacity(0.6))
+                            .fill(item.color)
                             .frame(width: notDueDotSize, height: notDueDotSize)
-                            .frame(width: 14, height: 14)
+                            .frame(width: legendSymbolSize, height: legendSymbolSize)
                             .accessibilityHidden(true)
                     } else {
                         Image(systemName: InsightFormatting.dayStatusSymbol(item.status))
                             .font(.caption.bold())
                             .foregroundStyle(item.color)
-                            .frame(width: 14, height: 14)
+                            .frame(width: legendSymbolSize, height: legendSymbolSize)
                             .accessibilityHidden(true)
                     }
                     Text(item.label)

@@ -1,9 +1,16 @@
 import XCTest
 
 nonisolated final class InsightsTests: XCTestCase {
+    @MainActor private static var didSetDarkMode = false
+
     override func setUp() {
         super.setUp()
         continueAfterFailure = false
+    }
+
+    override func tearDown() async throws {
+        await Self.resetDarkModeIfNeeded()
+        try await super.tearDown()
     }
 
     @MainActor
@@ -123,8 +130,11 @@ nonisolated final class InsightsTests: XCTestCase {
     @MainActor
     func test03_darkAppearanceAndAX5AreLegibleAndReachable() {
         let app = XCUIApplication()
-        app.launchArguments = ["-habitoSeedPerf"]
+        app.launchArguments = ["-habitoSeedPerf", "-habitoSeedReset"]
         app.launch()
+
+        // Always restore System appearance in tearDown() even if an assertion fails mid-test.
+        Self.didSetDarkMode = true
 
         // Switch to Dark appearance via Settings.
         openSection("Settings", in: app)
@@ -144,17 +154,15 @@ nonisolated final class InsightsTests: XCTestCase {
         verifyDetailSkeleton(in: app, expectedTitle: "Perf Habit 1")
         attachScreenshot(of: app, named: "insights-detail-dark")
 
-        // Restore System appearance before exiting.
-        openSection("Settings", in: app)
-        let systemButton = app.buttons["settings.appearance.system"]
-        XCTAssertTrue(systemButton.waitForExistence(timeout: 3))
-        systemButton.tap()
+        Self.restoreSystemAppearance(in: app)
+        Self.didSetDarkMode = false
         app.terminate()
 
         // Relaunch at AX5 (UIContentSizeCategory.accessibilityExtraExtraExtraLarge).
         let axApp = XCUIApplication()
         axApp.launchArguments = [
             "-habitoSeedPerf",
+            "-habitoSeedReset",
             "-UIPreferredContentSizeCategoryName",
             "UICTContentSizeCategoryAccessibilityXXXL",
         ]
@@ -168,21 +176,53 @@ nonisolated final class InsightsTests: XCTestCase {
         attachScreenshot(of: axApp, named: "insights-list-ax5")
 
         axRow.tap()
-        XCTAssertTrue(axApp.scrollViews["insights.detail.view"].waitForExistence(timeout: 5))
+        let scrollView = axApp.scrollViews["insights.detail.view"]
+        XCTAssertTrue(scrollView.waitForExistence(timeout: 5))
         XCTAssertTrue(detailElement("insights.detail.currentStreak", in: axApp).waitForExistence(timeout: 3))
         attachScreenshot(of: axApp, named: "insights-detail-ax5")
 
-        let scrollView = axApp.scrollViews["insights.detail.view"]
-        let grid = axApp.otherElements["insights.detail.grid"]
+        let gridPredicate = NSPredicate(format: "identifier BEGINSWITH %@", "insights.grid.")
+        let firstGridCell = axApp.descendants(matching: .any).matching(gridPredicate).firstMatch
         var swipes = 0
-        while !grid.exists && swipes < 8 {
+        while (!firstGridCell.exists || !firstGridCell.isHittable) && swipes < 10 {
             scrollView.swipeUp()
             swipes += 1
         }
-        if grid.exists && !grid.isHittable {
-            scrollView.swipeUp()
+        XCTAssertTrue(firstGridCell.exists && firstGridCell.isHittable, "At least one 30-day grid cell must be reachable and hittable at AX5")
+        XCTAssertGreaterThanOrEqual(firstGridCell.frame.height, 44, "AX5 grid cell must meet 44pt height target")
+        XCTAssertFalse(firstGridCell.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "AX5 grid cell must expose a non-empty accessibility label")
+    }
+
+    @MainActor
+    private static func resetDarkModeIfNeeded() {
+        guard didSetDarkMode else { return }
+        let resetApp = XCUIApplication()
+        if resetApp.state == .notRunning || resetApp.state == .unknown {
+            resetApp.launch()
         }
-        XCTAssertTrue(grid.exists, "30-day grid must remain reachable at AX5")
+        restoreSystemAppearance(in: resetApp)
+        didSetDarkMode = false
+    }
+
+    @MainActor
+    private static func restoreSystemAppearance(in app: XCUIApplication) {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let item = app.collectionViews.staticTexts["Settings"]
+            if item.waitForExistence(timeout: 2) {
+                item.tap()
+            } else if app.buttons["Settings"].waitForExistence(timeout: 2) {
+                app.buttons["Settings"].tap()
+            }
+        } else {
+            let tab = app.tabBars.buttons["Settings"]
+            if tab.waitForExistence(timeout: 2) {
+                tab.tap()
+            }
+        }
+        let systemButton = app.buttons["settings.appearance.system"]
+        if systemButton.waitForExistence(timeout: 2), !systemButton.isSelected {
+            systemButton.tap()
+        }
     }
 
     @MainActor

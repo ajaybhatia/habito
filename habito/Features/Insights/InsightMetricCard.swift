@@ -5,7 +5,6 @@ struct InsightMetricCard: View {
     let value: String
     let subtitle: String?
     let systemImage: String
-    let tint: Color
     let accessibilityID: String
 
     var body: some View {
@@ -34,7 +33,6 @@ struct InsightMetricCard: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(HabitoSpacing.md)
-        .background(tint.opacity(0.04), in: .rect(cornerRadius: HabitoRadius.md))
         .habitoSurface(cornerRadius: HabitoRadius.md)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(title)
@@ -50,7 +48,6 @@ struct InsightMetricCard: View {
             value: "12 days",
             subtitle: nil,
             systemImage: "flame",
-            tint: HabitColor.teal.color,
             accessibilityID: "insights.detail.currentStreak"
         )
         InsightMetricCard(
@@ -58,7 +55,6 @@ struct InsightMetricCard: View {
             value: "87%",
             subtitle: "26 of 30 days",
             systemImage: "calendar",
-            tint: HabitColor.teal.color,
             accessibilityID: "insights.detail.rate30"
         )
     }
