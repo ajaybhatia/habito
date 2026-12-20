@@ -35,11 +35,23 @@ struct HabitoApp: App {
     var body: some Scene {
         WindowGroup {
             if let modelContainer {
-                RootView()
-                    .modelContainer(modelContainer)
-                    .environment(\.appEnvironment, environment)
-                    .environment(appearanceStore)
-                    .preferredColorScheme(appearanceStore.appearance.colorScheme)
+                Group {
+                    #if DEBUG
+                    if ProcessInfo.processInfo.arguments.contains("-habitoDebugHabitsView") {
+                        NavigationStack {
+                            HabitsView()
+                        }
+                    } else {
+                        RootView()
+                    }
+                    #else
+                    RootView()
+                    #endif
+                }
+                .modelContainer(modelContainer)
+                .environment(\.appEnvironment, environment)
+                .environment(appearanceStore)
+                .preferredColorScheme(appearanceStore.appearance.colorScheme)
             } else {
                 ContentUnavailableView(
                     "Storage Unavailable",
