@@ -9,6 +9,7 @@ struct TodayHabitRow: View {
     let isCompletedOnDay: Bool
     let weeklyProgress: (completed: Int, target: Int, met: Bool)?
     let isFuture: Bool
+    let isToday: Bool
     let onToggleBinary: () -> Void
     let onAddQuantity: (Double) -> Void
     let onOpenQuantitySheet: () -> Void
@@ -19,6 +20,7 @@ struct TodayHabitRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 36
+    private var cappedIconSize: CGFloat { min(iconSize, 56) }
     @State private var isExpanded = true
 
     private var habitID: String {
@@ -204,6 +206,8 @@ struct TodayHabitRow: View {
     ) -> some View {
         let formattedStep = TodayFormatting.quantityNumber(increment)
         let currentText = "\(TodayFormatting.quantityNumber(currentQuantity)) \(unit)"
+        let nextAfterSubtract = "\(TodayFormatting.quantityNumber(max(0, currentQuantity - increment))) \(unit)"
+        let nextAfterAdd = "\(TodayFormatting.quantityNumber(currentQuantity + increment)) \(unit)"
 
         return HStack(spacing: HabitoSpacing.xs) {
             Button {
@@ -219,6 +223,7 @@ struct TodayHabitRow: View {
             .disabled(disableSubtract)
             .accessibilityLabel("Decrease \(habit.name) by \(formattedStep) \(unit)")
             .accessibilityValue(currentText)
+            .accessibilityHint("Sets total to \(nextAfterSubtract)")
             .accessibilityIdentifier("today.quantity.subtract.\(habitID)")
 
             Button {
@@ -234,6 +239,7 @@ struct TodayHabitRow: View {
             .disabled(disableAdd)
             .accessibilityLabel("Increase \(habit.name) by \(formattedStep) \(unit)")
             .accessibilityValue(currentText)
+            .accessibilityHint("Sets total to \(nextAfterAdd)")
             .accessibilityIdentifier("today.quantity.add.\(habitID)")
 
             Button(action: onOpenQuantitySheet) {
@@ -248,6 +254,7 @@ struct TodayHabitRow: View {
             .disabled(isFuture)
             .accessibilityLabel("Set exact total for \(habit.name)")
             .accessibilityValue(currentText)
+            .accessibilityHint("Opens exact quantity entry")
             .accessibilityIdentifier("today.quantity.exact.\(habitID)")
         }
     }
@@ -258,6 +265,7 @@ struct TodayHabitRow: View {
         let quitState = currentQuitState
         let isClean = quitState == .clean
         let isSlipped = quitState == .slipped
+        let dayPhrase = isToday ? "today" : "this day"
         let currentStateText = switch quitState {
         case .clean: "Clean"
         case .slipped: "Slipped"
@@ -287,6 +295,8 @@ struct TodayHabitRow: View {
             } label: {
                 Label("Clean", systemImage: isClean ? "checkmark.shield.fill" : "checkmark.shield")
                     .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, HabitoSpacing.sm)
+                    .padding(.vertical, HabitoSpacing.sm)
                     .frame(maxWidth: .infinity, minHeight: HabitoMetrics.minTapTarget)
                     .foregroundStyle(isClean ? Color(.habitoAccentForeground) : Color(.habitForest))
                     .background(
@@ -303,7 +313,7 @@ struct TodayHabitRow: View {
             .disabled(isFuture)
             .accessibilityLabel("\(habit.name), Clean")
             .accessibilityValue(currentStateText)
-            .accessibilityHint("Marks today as clean")
+            .accessibilityHint("Marks \(dayPhrase) as clean")
             .accessibilityAddTraits(isClean ? .isSelected : [])
             .accessibilityIdentifier("today.quit.clean.\(habitID)")
 
@@ -312,6 +322,8 @@ struct TodayHabitRow: View {
             } label: {
                 Label("Slip", systemImage: isSlipped ? "exclamationmark.triangle.fill" : "exclamationmark.triangle")
                     .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, HabitoSpacing.sm)
+                    .padding(.vertical, HabitoSpacing.sm)
                     .frame(maxWidth: .infinity, minHeight: HabitoMetrics.minTapTarget)
                     .foregroundStyle(isSlipped ? Color(.habitoAccentForeground) : Color(.habitCoral))
                     .background(
@@ -328,7 +340,7 @@ struct TodayHabitRow: View {
             .disabled(isFuture)
             .accessibilityLabel("\(habit.name), Slip")
             .accessibilityValue(currentStateText)
-            .accessibilityHint("Logs a slip for today")
+            .accessibilityHint("Logs a slip for \(dayPhrase)")
             .accessibilityAddTraits(isSlipped ? .isSelected : [])
             .accessibilityIdentifier("today.quit.slip.\(habitID)")
 
@@ -456,7 +468,7 @@ struct TodayHabitRow: View {
         Image(systemName: habit.iconName)
             .font(.body)
             .foregroundStyle(tint)
-            .frame(width: iconSize, height: iconSize)
+            .frame(width: cappedIconSize, height: cappedIconSize)
             .background(
                 tint.opacity(SemanticPalette.badgeFillOpacity),
                 in: .rect(cornerRadius: HabitoRadius.sm)

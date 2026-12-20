@@ -5,6 +5,7 @@ struct TodayEmptyStateView: View {
     let onSelectTemplate: (StarterTemplate) -> Void
 
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 36
+    private var cappedIconSize: CGFloat { min(iconSize, 56) }
 
     var body: some View {
         ScrollView {
@@ -49,7 +50,7 @@ struct TodayEmptyStateView: View {
                 Image(systemName: template.draft.iconName)
                     .font(.body)
                     .foregroundStyle(tint)
-                    .frame(width: iconSize, height: iconSize)
+                    .frame(width: cappedIconSize, height: cappedIconSize)
                     .background(
                         tint.opacity(SemanticPalette.badgeFillOpacity),
                         in: .rect(cornerRadius: HabitoRadius.sm)

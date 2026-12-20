@@ -353,10 +353,10 @@ nonisolated final class TodayQATests: XCTestCase {
                 "Expected Goal met badge when weekly target reached, got '\(weeklyBadge.label)'"
             )
             if isoWeekday >= 5 {
-                // Unchecking today leaves >= 4 completions this week -> row shows Done for week and locks
+                // Unchecking today leaves >= 4 completions this week -> row shows Done for week and stays operable
                 toggle.tap()
                 XCTAssertEqual(valueString(of: toggle), "Done for week")
-                XCTAssertFalse(toggle.isEnabled, "Done-for-week control must disable further increments")
+                XCTAssertTrue(toggle.isEnabled, "Done-for-week control must remain operable")
                 XCTAssertTrue(weeklyBadge.label.contains("Goal met"))
 
                 app.terminate()
@@ -366,7 +366,10 @@ nonisolated final class TodayQATests: XCTestCase {
                 scrollToElement(relaunchedToggle, in: relaunchedList, maxSwipes: 10)
                 XCTAssertTrue(relaunchedToggle.waitForExistence(timeout: 5))
                 XCTAssertEqual(valueString(of: relaunchedToggle), "Done for week")
-                XCTAssertFalse(relaunchedToggle.isEnabled)
+                XCTAssertTrue(relaunchedToggle.isEnabled, "Done-for-week control must remain operable after relaunch")
+                let relaunchedWeeklyBadge = element("today.weekly.\(habitID)", in: relaunched)
+                XCTAssertTrue(relaunchedWeeklyBadge.waitForExistence(timeout: 3))
+                XCTAssertTrue(relaunchedWeeklyBadge.label.contains("Goal met"))
             }
         } else {
             XCTAssertFalse(weeklyBadge.label.contains("Goal met"))

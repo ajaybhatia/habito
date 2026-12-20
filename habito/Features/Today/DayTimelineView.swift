@@ -113,14 +113,11 @@ struct DayTimelineView: View {
         let visibleGroups: [(group: HabitGroupSnapshot, habits: [HabitSnapshot], progress: ProgressCount?)] = groupSnapshots.compactMap { group in
             let members = dueHabits.filter { $0.groupID == group.id }
             guard !members.isEmpty else { return nil }
-            let groupProgress = HabitStatsEngine.groupProgress(
-                groupID: group.id,
-                habits: habitSnapshots,
-                steps: stepSnapshots,
-                checkIns: checkInSnapshots,
-                stepCheckIns: stepCheckInSnapshots,
-                on: dayKey,
-                calendar: calendar
+            let groupProgress = progressCount(
+                for: members,
+                dayCheckInsByHabit: dayCheckInsByHabit,
+                stepsByHabit: stepsByHabit,
+                doneStepIDsByHabit: doneStepIDsByHabit
             )
             return (group: group, habits: members, progress: groupProgress)
         }
@@ -136,7 +133,9 @@ struct DayTimelineView: View {
                     systemImage: "calendar",
                     description: dayKey == today
                         ? "No habits are scheduled for today."
-                        : "No habits were scheduled for \(InsightFormatting.formattedDay(dayKey, calendar: calendar))."
+                        : isFuture
+                            ? "No habits are scheduled for \(InsightFormatting.formattedDay(dayKey, calendar: calendar))."
+                            : "No habits were scheduled for \(InsightFormatting.formattedDay(dayKey, calendar: calendar))."
                 )
             } else {
                 List {
@@ -169,13 +168,11 @@ struct DayTimelineView: View {
                     }
 
                     if !ungroupedHabits.isEmpty {
-                        let ungroupedProgress = HabitStatsEngine.dayProgress(
-                            habits: ungroupedHabits,
-                            steps: stepSnapshots,
-                            checkIns: checkInSnapshots,
-                            stepCheckIns: stepCheckInSnapshots,
-                            on: dayKey,
-                            calendar: calendar
+                        let ungroupedProgress = progressCount(
+                            for: ungroupedHabits,
+                            dayCheckInsByHabit: dayCheckInsByHabit,
+                            stepsByHabit: stepsByHabit,
+                            doneStepIDsByHabit: doneStepIDsByHabit
                         )
                         Section {
                             ForEach(ungroupedHabits) { habit in
@@ -190,7 +187,7 @@ struct DayTimelineView: View {
                             }
                         } header: {
                             sectionHeader(
-                                title: visibleGroups.isEmpty ? "Due Today" : "Ungrouped",
+                                title: visibleGroups.isEmpty ? (dayKey == today ? "Due Today" : "Due") : "Ungrouped",
                                 progress: ungroupedProgress,
                                 accessibilityID: "today.section.ungrouped"
                             )
@@ -236,9 +233,11 @@ struct DayTimelineView: View {
             Button("Delete \"\(habit.name)\"", role: .destructive) {
                 deleteHabit(habit)
             }
+            .accessibilityIdentifier("today.delete.confirm")
             Button("Cancel", role: .cancel) {
                 pendingDeleteHabit = nil
             }
+            .accessibilityIdentifier("today.delete.cancel")
         } message: { _ in
             Text("This removes the habit and its check-in history.")
         }
@@ -365,6 +364,7 @@ struct DayTimelineView: View {
             isCompletedOnDay: isCompleted,
             weeklyProgress: weeklyProgress,
             isFuture: isFuture,
+            isToday: dayKey == today,
             onToggleBinary: {
                 performWrite {
                     try checkInService.toggleBinary(habitID: habit.id, on: dayKey)
@@ -398,14 +398,48 @@ struct DayTimelineView: View {
                 Button("Delete", systemImage: "trash", role: .destructive) {
                     pendingDeleteHabit = habit
                 }
+                .accessibilityIdentifier("today.delete.\(habit.id.uuidString.lowercased())")
             }
         }
     }
 
+    private func progressCount(
+        for members: [HabitSnapshot],
+        dayCheckInsByHabit: [UUID: CheckInSnapshot],
+        stepsByHabit: [UUID: [StepSnapshot]],
+        doneStepIDsByHabit: [UUID: Set<UUID>]
+    ) -> ProgressCount {
+        var done = 0
+        for habit in members {
+            let dayCheckIn = dayCheckInsByHabit[habit.id]
+            let habitSteps = stepsByHabit[habit.id] ?? []
+            let doneSteps = doneStepIDsByHabit[habit.id] ?? []
+            let isDone: Bool
+            switch habit.kind {
+            case .binary:
+                isDone = dayCheckIn?.state == .done
+            case .quantity:
+                if let target = habit.quantityTarget, target > 0 {
+                    isDone = (dayCheckIn?.value ?? 0) >= target
+                } else {
+                    isDone = false
+                }
+            case .quit:
+                isDone = dayCheckIn?.state == .clean
+            case .routine:
+                isDone = !habitSteps.isEmpty && habitSteps.allSatisfy { doneSteps.contains($0.id) }
+            }
+            if isDone {
+                done += 1
+            }
+        }
+        return ProgressCount(done: done, total: members.count)
+    }
+
     private func deleteHabit(_ habit: HabitSnapshot) {
+        pendingDeleteHabit = nil
         do {
             try repository.deleteHabit(id: habit.id)
-            pendingDeleteHabit = nil
             successHapticTrigger += 1
         } catch {
             errorMessage = error.localizedDescription

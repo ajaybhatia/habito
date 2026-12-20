@@ -316,21 +316,17 @@ nonisolated final class TodayTests: XCTestCase {
 
     @MainActor
     private static func resetStateIfNeeded() {
-        guard didSetDarkMode || didSeedPerf else { return }
         let resetApp = XCUIApplication()
-        if didSeedPerf {
-            resetApp.launchArguments = ["-habitoSeedReset"]
-            resetApp.launch()
-            _ = resetApp.tabBars.firstMatch.waitForExistence(timeout: 5)
-                || resetApp.navigationBars.firstMatch.waitForExistence(timeout: 5)
-            didSeedPerf = false
-        } else if resetApp.state == .notRunning || resetApp.state == .unknown {
-            resetApp.launch()
-        }
+        resetApp.launchArguments = ["-habitoSeedReset"]
+        resetApp.launch()
+        _ = resetApp.tabBars.firstMatch.waitForExistence(timeout: 5)
+            || resetApp.navigationBars.firstMatch.waitForExistence(timeout: 5)
+        didSeedPerf = false
         if didSetDarkMode {
             restoreSystemAppearance(in: resetApp)
             didSetDarkMode = false
         }
+        resetApp.terminate()
     }
 
     @MainActor

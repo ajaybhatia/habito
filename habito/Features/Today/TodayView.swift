@@ -7,13 +7,18 @@ struct TodayView: View {
     @Environment(\.appEnvironment) private var appEnvironment
     @Environment(\.scenePhase) private var scenePhase
 
-    @Query(filter: #Predicate<Habit> { $0.deletedAt == nil })
-    private var activeHabits: [Habit]
+    @Query private var activeHabits: [Habit]
 
     @State private var today = DayKey.dayKey(for: Date(), calendar: DayKey.isoCalendar())
     @State private var showHabits = false
     @State private var errorMessage: String?
     @State private var successHapticTrigger = 0
+
+    init() {
+        var descriptor = FetchDescriptor<Habit>(predicate: #Predicate { $0.deletedAt == nil })
+        descriptor.fetchLimit = 1
+        _activeHabits = Query(descriptor)
+    }
 
     private var deviceID: String {
         DeviceIdentifier.loadOrCreate(defaults: AppGroup.userDefaults(for: appEnvironment.appGroupID))
