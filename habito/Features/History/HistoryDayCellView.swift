@@ -75,7 +75,9 @@ struct HistoryDayCellView: View {
     }
 
     var body: some View {
-        NavigationLink(value: dayKey) {
+        NavigationLink {
+            HistoryDayDetailView(dayKey: dayKey, today: today, calendar: calendar)
+        } label: {
             VStack(spacing: 2) {
                 Text(InsightFormatting.dayNumber(dayKey))
                     .font(isToday ? .caption.bold() : .caption)

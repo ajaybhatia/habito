@@ -42,9 +42,6 @@ struct HistoryView: View {
         .background(Color(.habitoBackground))
         .navigationTitle("History")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(for: DayKey.self) { dayKey in
-            HistoryDayDetailView(dayKey: dayKey, today: today, calendar: activeCalendar)
-        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 refreshToday()
