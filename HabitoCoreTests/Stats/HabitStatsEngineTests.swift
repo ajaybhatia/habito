@@ -68,7 +68,7 @@ struct HabitStatsEngineTests {
         let today = DayKey(year: 2026, month: 12, day: 20)
         let habit = HabitSnapshot(id: UUID(), name: "Read", kind: .binary, schedule: .daily)
 
-        let stats = HabitStatsEngine.stats(for: habit, checkIns: [], today: today, calendar: cal)
+        let stats = HabitStatsEngine.stats(for: habit, checkIns: [], today: today)
 
         #expect(stats.currentStreak == 0)
         #expect(stats.bestStreak == 0)
@@ -98,7 +98,7 @@ struct HabitStatsEngineTests {
         checkIns.append(makeCheckIn(habitID: habit.id, day: today.addingDays(-3, calendar: cal), deletedAt: Date(timeIntervalSince1970: 5)))
         checkIns.append(makeCheckIn(habitID: habit.id, day: today.addingDays(1, calendar: cal)))
 
-        let graceStats = HabitStatsEngine.stats(for: habit, checkIns: checkIns, today: today, calendar: cal)
+        let graceStats = HabitStatsEngine.stats(for: habit, checkIns: checkIns, today: today)
         #expect(graceStats.isCompletedToday == false)
         #expect(graceStats.currentStreak == 2)
         #expect(graceStats.bestStreak == 5)
@@ -108,7 +108,7 @@ struct HabitStatsEngineTests {
 
         // Completing today extends current streak to 3.
         checkIns.append(makeCheckIn(habitID: habit.id, day: today))
-        let doneTodayStats = HabitStatsEngine.stats(for: habit, checkIns: checkIns, today: today, calendar: cal)
+        let doneTodayStats = HabitStatsEngine.stats(for: habit, checkIns: checkIns, today: today)
         #expect(doneTodayStats.isCompletedToday == true)
         #expect(doneTodayStats.currentStreak == 3)
         #expect(doneTodayStats.bestStreak == 5)
@@ -118,7 +118,7 @@ struct HabitStatsEngineTests {
 
         // Missing yesterday resets current streak to 0 when today is incomplete.
         let missedYesterday = checkIns.filter { $0.dayKey != today && $0.dayKey != today.addingDays(-1, calendar: cal) }
-        let brokenStats = HabitStatsEngine.stats(for: habit, checkIns: missedYesterday, today: today, calendar: cal)
+        let brokenStats = HabitStatsEngine.stats(for: habit, checkIns: missedYesterday, today: today)
         #expect(brokenStats.currentStreak == 0)
         #expect(brokenStats.bestStreak == 5)
     }
@@ -126,7 +126,6 @@ struct HabitStatsEngineTests {
     // MARK: - AC-7.2 Specific-weekday habits
 
     @Test func weekdayHabitIgnoresUnscheduledDaysInStreaksRatesAndGrid() {
-        let cal = DayKey.isoCalendar(timeZone: utc)
         // 2026-12-20 is Sunday; Mon/Wed/Fri = [1, 3, 5].
         let sunday = DayKey(year: 2026, month: 12, day: 20)
         let habit = HabitSnapshot(id: UUID(), name: "Lift", kind: .binary, schedule: .weekdays([1, 3, 5]))
@@ -144,7 +143,7 @@ struct HabitStatsEngineTests {
             makeCheckIn(habitID: habit.id, day: DayKey(year: 2026, month: 12, day: 19)),
         ]
 
-        let stats = HabitStatsEngine.stats(for: habit, checkIns: checkIns, today: sunday, calendar: cal)
+        let stats = HabitStatsEngine.stats(for: habit, checkIns: checkIns, today: sunday)
         #expect(stats.currentStreak == 6)
         #expect(stats.bestStreak == 6)
         #expect(stats.streakUnit == .days)
@@ -158,7 +157,7 @@ struct HabitStatsEngineTests {
 
         // On scheduled Monday Dec 21 with today still incomplete, grace preserves streak of 6.
         let monday = DayKey(year: 2026, month: 12, day: 21)
-        let mondayStats = HabitStatsEngine.stats(for: habit, checkIns: checkIns, today: monday, calendar: cal)
+        let mondayStats = HabitStatsEngine.stats(for: habit, checkIns: checkIns, today: monday)
         #expect(mondayStats.currentStreak == 6)
         #expect(mondayStats.bestStreak == 6)
         #expect(mondayStats.last30Days.last?.status == .pending)
@@ -167,17 +166,16 @@ struct HabitStatsEngineTests {
 
         // On Wednesday Dec 23 after missing Monday Dec 21, current streak resets to 0.
         let wednesday = DayKey(year: 2026, month: 12, day: 23)
-        let wedStats = HabitStatsEngine.stats(for: habit, checkIns: checkIns, today: wednesday, calendar: cal)
+        let wedStats = HabitStatsEngine.stats(for: habit, checkIns: checkIns, today: wednesday)
         #expect(wedStats.currentStreak == 0)
         #expect(wedStats.bestStreak == 6)
     }
 
     @Test func weekdayHabitWithEmptyScheduleYieldsNilRatesAndZeroStreaks() {
-        let cal = DayKey.isoCalendar(timeZone: utc)
         let today = DayKey(year: 2026, month: 12, day: 20)
         let habit = HabitSnapshot(id: UUID(), name: "Empty", kind: .binary, schedule: .weekdays([]))
 
-        let stats = HabitStatsEngine.stats(for: habit, checkIns: [makeCheckIn(habitID: habit.id, day: today)], today: today, calendar: cal)
+        let stats = HabitStatsEngine.stats(for: habit, checkIns: [makeCheckIn(habitID: habit.id, day: today)], today: today)
         #expect(stats.currentStreak == 0)
         #expect(stats.bestStreak == 0)
         #expect(stats.rate7 == CompletionRate(completed: 0, due: 0))
@@ -190,7 +188,6 @@ struct HabitStatsEngineTests {
     // MARK: - AC-7.3 X-times-per-week habits
 
     @Test func timesPerWeekHabitTracksMondayToSundayStreaksAndRates() {
-        let cal = DayKey.isoCalendar(timeZone: utc)
         let habit = HabitSnapshot(id: UUID(), name: "Run", kind: .binary, schedule: .timesPerWeek(2))
 
         // Weeks:
@@ -215,7 +212,7 @@ struct HabitStatsEngineTests {
         ])
 
         let sunday = DayKey(year: 2026, month: 12, day: 20)
-        let inProgressStats = HabitStatsEngine.stats(for: habit, checkIns: checkIns, today: sunday, calendar: cal)
+        let inProgressStats = HabitStatsEngine.stats(for: habit, checkIns: checkIns, today: sunday)
         #expect(inProgressStats.streakUnit == .weeks)
         // Current week not yet met -> preserves completed prior 2-week streak without extending it.
         #expect(inProgressStats.currentStreak == 2)
@@ -231,7 +228,7 @@ struct HabitStatsEngineTests {
 
         // Meeting current week target on Sunday extends streak to 3.
         checkIns.append(makeCheckIn(habitID: habit.id, day: sunday))
-        let metStats = HabitStatsEngine.stats(for: habit, checkIns: checkIns, today: sunday, calendar: cal)
+        let metStats = HabitStatsEngine.stats(for: habit, checkIns: checkIns, today: sunday)
         #expect(metStats.currentStreak == 3)
         #expect(metStats.bestStreak == 3)
         #expect(metStats.rate7 == CompletionRate(completed: 1, due: 1))
@@ -239,7 +236,7 @@ struct HabitStatsEngineTests {
 
         // On Monday Dec 21, 30-day window [Nov 22 .. Dec 21] contains 5 Mondays (Nov 23 .. Dec 21).
         let monday = DayKey(year: 2026, month: 12, day: 21)
-        let mondayStats = HabitStatsEngine.stats(for: habit, checkIns: checkIns, today: monday, calendar: cal)
+        let mondayStats = HabitStatsEngine.stats(for: habit, checkIns: checkIns, today: monday)
         #expect(mondayStats.currentStreak == 3) // new week in progress preserves 3
         #expect(mondayStats.rate30 == CompletionRate(completed: 3, due: 5))
     }
@@ -256,7 +253,7 @@ struct HabitStatsEngineTests {
         checkIns.append(makeCheckIn(habitID: habit.id, day: today.addingDays(-6, calendar: cal), state: .slipped))
         checkIns.append(contentsOf: (-3 ... -1).map { makeCheckIn(habitID: habit.id, day: today.addingDays($0, calendar: cal), state: .clean) })
 
-        let graceStats = HabitStatsEngine.stats(for: habit, checkIns: checkIns, today: today, calendar: cal)
+        let graceStats = HabitStatsEngine.stats(for: habit, checkIns: checkIns, today: today)
         #expect(graceStats.currentStreak == 3)
         #expect(graceStats.bestStreak == 4)
         #expect(graceStats.rate7 == CompletionRate(completed: 3, due: 7))
@@ -267,21 +264,21 @@ struct HabitStatsEngineTests {
         // Slipping today immediately resets current streak to 0.
         var slippedToday = checkIns
         slippedToday.append(makeCheckIn(habitID: habit.id, day: today, state: .slipped))
-        let slipStats = HabitStatsEngine.stats(for: habit, checkIns: slippedToday, today: today, calendar: cal)
+        let slipStats = HabitStatsEngine.stats(for: habit, checkIns: slippedToday, today: today)
         #expect(slipStats.currentStreak == 0)
         #expect(slipStats.bestStreak == 4)
         #expect(slipStats.last30Days.last?.status == .slipped)
 
         // Unmarked yesterday breaks current streak even when today is unmarked.
         let unmarkedYesterday = checkIns.filter { $0.dayKey != today.addingDays(-1, calendar: cal) }
-        let gapStats = HabitStatsEngine.stats(for: habit, checkIns: unmarkedYesterday, today: today, calendar: cal)
+        let gapStats = HabitStatsEngine.stats(for: habit, checkIns: unmarkedYesterday, today: today)
         #expect(gapStats.currentStreak == 0)
         #expect(gapStats.bestStreak == 4)
 
         // Clean today extends current streak to 4 and matches best.
         var cleanToday = checkIns
         cleanToday.append(makeCheckIn(habitID: habit.id, day: today, state: .clean))
-        let cleanStats = HabitStatsEngine.stats(for: habit, checkIns: cleanToday, today: today, calendar: cal)
+        let cleanStats = HabitStatsEngine.stats(for: habit, checkIns: cleanToday, today: today)
         #expect(cleanStats.currentStreak == 4)
         #expect(cleanStats.bestStreak == 4)
         #expect(cleanStats.isCompletedToday == true)
@@ -317,7 +314,7 @@ struct HabitStatsEngineTests {
 
         for habit in [binary, quantity, quit, routine] {
             let steps = habit.id == routine.id ? [s1, s2, deletedStep] : []
-            let stats = HabitStatsEngine.stats(for: habit, steps: steps, checkIns: checkIns, stepCheckIns: stepCheckIns, today: today, calendar: cal)
+            let stats = HabitStatsEngine.stats(for: habit, steps: steps, checkIns: checkIns, stepCheckIns: stepCheckIns, today: today)
             for offset in -2 ... 0 {
                 let day = today.addingDays(offset, calendar: cal)
                 let expected = ScheduleEngine.isHabitCompleted(habit: habit, steps: steps, checkIns: checkIns, stepCheckIns: stepCheckIns, on: day)
@@ -332,15 +329,14 @@ struct HabitStatsEngineTests {
             steps: [deletedStep],
             checkIns: [],
             stepCheckIns: stepCheckIns,
-            today: today,
-            calendar: cal
+            today: today
         )
         #expect(emptyRoutineStats.currentStreak == 0)
         #expect(emptyRoutineStats.isCompletedToday == false)
 
         // Quantity with missing value (nil) is incomplete.
         let nilQuantity = [makeCheckIn(habitID: quantity.id, day: today, state: .done, value: nil)]
-        #expect(!HabitStatsEngine.stats(for: quantity, checkIns: nilQuantity, today: today, calendar: cal).isCompletedToday)
+        #expect(!HabitStatsEngine.stats(for: quantity, checkIns: nilQuantity, today: today).isCompletedToday)
     }
 
     // MARK: - AC-7.8 Re-evaluation after edits
@@ -358,8 +354,8 @@ struct HabitStatsEngineTests {
         ]
         let water1500 = HabitSnapshot(id: waterID, name: "Water", kind: .quantity, quantityTarget: 1500, quantityUnit: "ml", quantityIncrement: 250)
         let water2000 = HabitSnapshot(id: waterID, name: "Water", kind: .quantity, quantityTarget: 2000, quantityUnit: "ml", quantityIncrement: 250)
-        #expect(HabitStatsEngine.stats(for: water1500, checkIns: waterCheckIns, today: today, calendar: cal).currentStreak == 3)
-        #expect(HabitStatsEngine.stats(for: water2000, checkIns: waterCheckIns, today: today, calendar: cal).currentStreak == 1)
+        #expect(HabitStatsEngine.stats(for: water1500, checkIns: waterCheckIns, today: today).currentStreak == 3)
+        #expect(HabitStatsEngine.stats(for: water2000, checkIns: waterCheckIns, today: today).currentStreak == 1)
 
         // Schedule change on binary habit
         let runID = UUID()
@@ -370,16 +366,16 @@ struct HabitStatsEngineTests {
         ]
         let dailyRun = HabitSnapshot(id: runID, name: "Run", kind: .binary, schedule: .daily)
         let mwfRun = HabitSnapshot(id: runID, name: "Run", kind: .binary, schedule: .weekdays([1, 3, 5]))
-        #expect(HabitStatsEngine.stats(for: dailyRun, checkIns: runCheckIns, today: today, calendar: cal).currentStreak == 0)
-        #expect(HabitStatsEngine.stats(for: mwfRun, checkIns: runCheckIns, today: today, calendar: cal).currentStreak == 3)
+        #expect(HabitStatsEngine.stats(for: dailyRun, checkIns: runCheckIns, today: today).currentStreak == 0)
+        #expect(HabitStatsEngine.stats(for: mwfRun, checkIns: runCheckIns, today: today).currentStreak == 3)
 
         // Adding a step to a routine invalidates prior full completion until that step is done.
         let routine = HabitSnapshot(id: UUID(), name: "Morning", kind: .routine)
         let s1 = makeStep(habitID: routine.id, title: "S1")
         let s2 = makeStep(habitID: routine.id, title: "S2")
         let s1Done = [makeStepCheckIn(habitID: routine.id, stepID: s1.id, day: today, done: true)]
-        #expect(HabitStatsEngine.stats(for: routine, steps: [s1], checkIns: [], stepCheckIns: s1Done, today: today, calendar: cal).currentStreak == 1)
-        #expect(HabitStatsEngine.stats(for: routine, steps: [s1, s2], checkIns: [], stepCheckIns: s1Done, today: today, calendar: cal).currentStreak == 0)
+        #expect(HabitStatsEngine.stats(for: routine, steps: [s1], checkIns: [], stepCheckIns: s1Done, today: today).currentStreak == 1)
+        #expect(HabitStatsEngine.stats(for: routine, steps: [s1, s2], checkIns: [], stepCheckIns: s1Done, today: today).currentStreak == 0)
     }
 
     // MARK: - Calendar day status, day progress, group progress
@@ -406,24 +402,20 @@ struct HabitStatsEngineTests {
             makeCheckIn(habitID: h1.id, day: monday, value: nil),
             makeCheckIn(habitID: h1.id, day: monday, value: 1000),
         ]
-        let byHabit = Dictionary(grouping: allCheckIns, by: \.habitID)
 
         // Sunday: all 3 active due habits done.
         #expect(HabitStatsEngine.dayProgress(habits: habits, checkIns: allCheckIns, on: sunday, calendar: cal) == ProgressCount(done: 3, total: 3))
         #expect(HabitStatsEngine.calendarDayStatus(habits: habits, checkIns: allCheckIns, on: sunday, calendar: cal) == .allDone)
-        #expect(HabitStatsEngine.calendarDayStatus(habits: habits, checkInsByHabit: byHabit, on: sunday, calendar: cal) == .allDone)
         #expect(HabitStatsEngine.groupProgress(groupID: healthGroup, habits: habits, checkIns: allCheckIns, on: sunday, calendar: cal) == ProgressCount(done: 2, total: 2))
         #expect(HabitStatsEngine.groupProgress(groupID: emptyGroup, habits: habits, checkIns: allCheckIns, on: sunday, calendar: cal) == nil)
 
         // Monday: none done (first quantity row has nil value).
         #expect(HabitStatsEngine.dayProgress(habits: habits, checkIns: allCheckIns, on: monday, calendar: cal) == ProgressCount(done: 0, total: 3))
         #expect(HabitStatsEngine.calendarDayStatus(habits: habits, checkIns: allCheckIns, on: monday, calendar: cal) == .noneDone)
-        #expect(HabitStatsEngine.calendarDayStatus(habits: habits, checkInsByHabit: byHabit, on: monday, calendar: cal) == .noneDone)
 
         // Some done when only h2 is checked in on Monday.
         let partial = [makeCheckIn(habitID: h2.id, day: monday, state: .done)]
         #expect(HabitStatsEngine.calendarDayStatus(habits: habits, checkIns: partial, on: monday, calendar: cal) == .someDone)
-        #expect(HabitStatsEngine.calendarDayStatus(habits: habits, checkInsByHabit: Dictionary(grouping: partial, by: \.habitID), on: monday, calendar: cal) == .someDone)
 
         // Nothing due on Tuesday for weekday-only habit.
         let tuesday = DayKey(year: 2026, month: 12, day: 22)
@@ -442,7 +434,7 @@ struct HabitStatsEngineTests {
             makeCheckIn(habitID: habit.id, day: today.addingDays(-1, calendar: cal)),
         ]
 
-        let stats = HabitStatsEngine.stats(for: habit, checkIns: checkIns, today: today, calendar: cal)
+        let stats = HabitStatsEngine.stats(for: habit, checkIns: checkIns, today: today)
         for cell in stats.last30Days {
             let single = HabitStatsEngine.dayStatus(for: habit, checkIns: checkIns, on: cell.dayKey, today: today, calendar: cal)
             #expect(single == cell.status)
@@ -460,30 +452,22 @@ struct HabitStatsEngineTests {
         let habit = HabitSnapshot(id: UUID(), name: "Journal", kind: .binary, schedule: .daily)
 
         // Spring forward (2026-03-08) and fall back (2026-11-01) must not break consecutive streaks.
-        let springDays = [
-            DayKey(year: 2026, month: 3, day: 7),
-            DayKey(year: 2026, month: 3, day: 8),
-            DayKey(year: 2026, month: 3, day: 9),
-        ]
+        let springStart = DayKey(year: 2026, month: 3, day: 7)
+        let springDays = (0...2).map { springStart.addingDays($0, calendar: nyCal) }
         let springStats = HabitStatsEngine.stats(
             for: habit,
             checkIns: springDays.map { makeCheckIn(habitID: habit.id, day: $0) },
-            today: springDays[2],
-            calendar: nyCal
+            today: springDays[2]
         )
         #expect(springStats.currentStreak == 3)
         #expect(springStats.bestStreak == 3)
 
-        let fallDays = [
-            DayKey(year: 2026, month: 10, day: 31),
-            DayKey(year: 2026, month: 11, day: 1),
-            DayKey(year: 2026, month: 11, day: 2),
-        ]
+        let fallStart = DayKey(year: 2026, month: 10, day: 31)
+        let fallDays = (0...2).map { fallStart.addingDays($0, calendar: nyCal) }
         let fallStats = HabitStatsEngine.stats(
             for: habit,
             checkIns: fallDays.map { makeCheckIn(habitID: habit.id, day: $0) },
-            today: fallDays[2],
-            calendar: nyCal
+            today: fallDays[2]
         )
         #expect(fallStats.currentStreak == 3)
         #expect(fallStats.bestStreak == 3)
@@ -497,10 +481,74 @@ struct HabitStatsEngineTests {
             makeCheckIn(habitID: weekly.id, day: DayKey(year: 2026, month: 12, day: 14)),
             makeCheckIn(habitID: weekly.id, day: DayKey(year: 2026, month: 12, day: 20)),
         ]
-        // Both instants evaluate against the same local week, but UTC's 30-day window has 4 Mondays vs IST's 5.
-        let utcStats = HabitStatsEngine.stats(for: weekly, checkIns: weeklyChecks, today: DayKey.dayKey(for: instant, calendar: utcCal), calendar: utcCal)
-        let istStats = HabitStatsEngine.stats(for: weekly, checkIns: weeklyChecks, today: DayKey.dayKey(for: instant, calendar: istCal), calendar: istCal)
+        // UTC evaluates on Sunday Dec 20 (week of Dec 14, 4 Mondays in 30d window); IST on Monday Dec 21 (week of Dec 21, 5 Mondays).
+        let utcStats = HabitStatsEngine.stats(for: weekly, checkIns: weeklyChecks, today: DayKey.dayKey(for: instant, calendar: utcCal))
+        let istStats = HabitStatsEngine.stats(for: weekly, checkIns: weeklyChecks, today: DayKey.dayKey(for: instant, calendar: istCal))
         #expect(utcStats.rate30 == CompletionRate(completed: 1, due: 4))
         #expect(istStats.rate30 == CompletionRate(completed: 1, due: 5))
+    }
+
+    // MARK: - Review edge cases
+
+    @Test func clampsRollingWindowAtMinimumValidDayKey() {
+        let habit = HabitSnapshot(id: UUID(), name: "Ancient", kind: .binary, schedule: .daily)
+        let jan1 = DayKey(year: 1, month: 1, day: 1)
+        let jan10 = DayKey(year: 1, month: 1, day: 10)
+        let checkIns = [makeCheckIn(habitID: habit.id, day: jan1)]
+
+        let day1Stats = HabitStatsEngine.stats(for: habit, checkIns: checkIns, today: jan1)
+        #expect(day1Stats.last30Days.count == 1)
+        #expect(day1Stats.last30Days.first == HabitDayCell(dayKey: jan1, status: .completed))
+        #expect(day1Stats.rate7 == CompletionRate(completed: 1, due: 1))
+        #expect(day1Stats.rate30 == CompletionRate(completed: 1, due: 1))
+        #expect(day1Stats.currentStreak == 1)
+
+        let day10Stats = HabitStatsEngine.stats(for: habit, checkIns: checkIns, today: jan10)
+        #expect(day10Stats.last30Days.count == 10)
+        #expect(day10Stats.last30Days.first?.dayKey == jan1)
+        #expect(day10Stats.last30Days.last?.dayKey == jan10)
+        #expect(day10Stats.rate7 == CompletionRate(completed: 0, due: 7))
+        #expect(day10Stats.rate30 == CompletionRate(completed: 1, due: 10))
+    }
+
+    @Test func timesPerWeekZeroTargetReturnsNotDueInBothStatsAndDayStatus() {
+        let cal = DayKey.isoCalendar(timeZone: utc)
+        let today = DayKey(year: 2026, month: 12, day: 20)
+        let habit = HabitSnapshot(id: UUID(), name: "Zero", kind: .binary, schedule: .timesPerWeek(0))
+        let checkIns = [makeCheckIn(habitID: habit.id, day: today, state: .done)]
+
+        let stats = HabitStatsEngine.stats(for: habit, checkIns: checkIns, today: today)
+        #expect(stats.last30Days.allSatisfy { $0.status == .notDue })
+        #expect(HabitStatsEngine.dayStatus(for: habit, checkIns: checkIns, on: today, today: today, calendar: cal) == .notDue)
+    }
+
+    @Test func duplicateActiveQuitRowsUseFirstRowConsistentlyAcrossAllAPIs() {
+        let cal = DayKey.isoCalendar(timeZone: utc)
+        let today = DayKey(year: 2026, month: 12, day: 20)
+        let habit = HabitSnapshot(id: UUID(), name: "No Sugar", kind: .quit, schedule: .daily)
+        let duplicateRows = [
+            makeCheckIn(habitID: habit.id, day: today, state: .slipped),
+            makeCheckIn(habitID: habit.id, day: today, state: .clean),
+        ]
+
+        let stats = HabitStatsEngine.stats(for: habit, checkIns: duplicateRows, today: today)
+        #expect(stats.isCompletedToday == false)
+        #expect(stats.currentStreak == 0)
+        #expect(stats.last30Days.last?.status == .slipped)
+        #expect(HabitStatsEngine.dayStatus(for: habit, checkIns: duplicateRows, on: today, today: today, calendar: cal) == .slipped)
+        #expect(HabitStatsEngine.dayProgress(habits: [habit], checkIns: duplicateRows, on: today, calendar: cal) == ProgressCount(done: 0, total: 1))
+        #expect(HabitStatsEngine.calendarDayStatus(habits: [habit], checkIns: duplicateRows, on: today, calendar: cal) == .noneDone)
+    }
+
+    @Test func weekdayHabitIsCompletedTodayIsFalseForUnscheduledDayCheckIn() {
+        // 2026-12-20 is Sunday; habit is scheduled Mon/Wed/Fri.
+        let sunday = DayKey(year: 2026, month: 12, day: 20)
+        let habit = HabitSnapshot(id: UUID(), name: "Lift", kind: .binary, schedule: .weekdays([1, 3, 5]))
+        let checkIns = [makeCheckIn(habitID: habit.id, day: sunday, state: .done)]
+
+        let stats = HabitStatsEngine.stats(for: habit, checkIns: checkIns, today: sunday)
+        #expect(stats.isCompletedToday == false)
+        #expect(stats.last30Days.last?.status == .notDue)
+        #expect(stats.currentStreak == 0)
     }
 }

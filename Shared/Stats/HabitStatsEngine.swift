@@ -63,16 +63,15 @@ nonisolated enum HabitStatsEngine {
         steps: [StepSnapshot] = [],
         checkIns: [CheckInSnapshot],
         stepCheckIns: [StepCheckInSnapshot] = [],
-        today: DayKey,
-        calendar: Calendar = DayKey.isoCalendar()
+        today: DayKey
     ) -> HabitStats {
-        let _ = calendar // DayKey is already a local Gregorian YYYY-MM-DD date; ISO weeks run Mon–Sun.
         let streakUnit: StreakUnit = habit.schedule.kind == .timesPerWeek ? .weeks : .days
         let todaySerial = CivilDay.serial(of: today)
-        let windowStartSerial = todaySerial - 29
+        let windowStartSerial = max(CivilDay.minSerial, todaySerial - 29)
+        let rate7StartSerial = max(CivilDay.minSerial, todaySerial - 6)
 
         guard habit.deletedAt == nil else {
-            return emptyStats(streakUnit: streakUnit, startSerial: windowStartSerial)
+            return emptyStats(streakUnit: streakUnit, startSerial: windowStartSerial, endSerial: todaySerial)
         }
 
         let index = HabitCompletionIndex(
@@ -96,7 +95,7 @@ nonisolated enum HabitStatsEngine {
             )
             let best = bestConsecutiveRun(in: index.completedSerials) { $0 - 1 }
             let rate30 = dailyRate(from: windowStartSerial, through: todaySerial, completed: index.completedSerials)
-            let rate7 = dailyRate(from: todaySerial - 6, through: todaySerial, completed: index.completedSerials)
+            let rate7 = dailyRate(from: rate7StartSerial, through: todaySerial, completed: index.completedSerials)
             let cells = (windowStartSerial...todaySerial).map { serial in
                 HabitDayCell(
                     dayKey: CivilDay.dayKey(fromSerial: serial),
@@ -121,14 +120,15 @@ nonisolated enum HabitStatsEngine {
         case .weekdays(let weekdays):
             let mask = CivilDay.weekdayMask(weekdays)
             guard mask != 0 else {
-                return emptyStats(streakUnit: .days, startSerial: windowStartSerial)
+                return emptyStats(streakUnit: .days, startSerial: windowStartSerial, endSerial: todaySerial)
             }
             let scheduledCompleted = index.completedSerials.filter { CivilDay.matches(serial: $0, mask: mask) }
+            let isScheduledCompletedToday = scheduledCompleted.contains(todaySerial)
             let current = currentWeekdayStreak(
                 scheduledCompleted: scheduledCompleted,
                 mask: mask,
                 isQuit: habit.kind == .quit,
-                isCompletedToday: scheduledCompleted.contains(todaySerial),
+                isCompletedToday: isScheduledCompletedToday,
                 isSlippedToday: isSlippedToday,
                 todaySerial: todaySerial
             )
@@ -136,7 +136,7 @@ nonisolated enum HabitStatsEngine {
                 CivilDay.previousScheduledSerial(before: $0, mask: mask)
             }
             let rate30 = weekdayRate(from: windowStartSerial, through: todaySerial, mask: mask, completed: index.completedSerials)
-            let rate7 = weekdayRate(from: todaySerial - 6, through: todaySerial, mask: mask, completed: index.completedSerials)
+            let rate7 = weekdayRate(from: rate7StartSerial, through: todaySerial, mask: mask, completed: index.completedSerials)
             let cells = (windowStartSerial...todaySerial).map { serial -> HabitDayCell in
                 let day = CivilDay.dayKey(fromSerial: serial)
                 guard CivilDay.matches(serial: serial, mask: mask) else {
@@ -159,12 +159,12 @@ nonisolated enum HabitStatsEngine {
                 rate7: rate7,
                 rate30: rate30,
                 last30Days: cells,
-                isCompletedToday: isCompletedToday
+                isCompletedToday: isScheduledCompletedToday
             )
 
         case .timesPerWeek(let target):
             guard target > 0 else {
-                return emptyStats(streakUnit: .weeks, startSerial: windowStartSerial)
+                return emptyStats(streakUnit: .weeks, startSerial: windowStartSerial, endSerial: todaySerial)
             }
             var weekCounts: [Int: Int] = [:]
             for serial in index.completedSerials {
@@ -179,7 +179,7 @@ nonisolated enum HabitStatsEngine {
             let completedWeekStarts = Set(weekCounts.compactMap { $0.value >= target ? $0.key : nil })
             let best = bestConsecutiveRun(in: completedWeekStarts) { $0 - 7 }
             let rate30 = weeklyRate(from: windowStartSerial, through: todaySerial, completedWeekStarts: completedWeekStarts)
-            let rate7 = weeklyRate(from: todaySerial - 6, through: todaySerial, completedWeekStarts: completedWeekStarts)
+            let rate7 = weeklyRate(from: rate7StartSerial, through: todaySerial, completedWeekStarts: completedWeekStarts)
             let cells = (windowStartSerial...todaySerial).map { serial -> HabitDayCell in
                 let day = CivilDay.dayKey(fromSerial: serial)
                 if index.completedSerials.contains(serial) {
@@ -221,32 +221,35 @@ nonisolated enum HabitStatsEngine {
         else {
             return .notDue
         }
-        let isCompleted = ScheduleEngine.isHabitCompleted(
+        if case .timesPerWeek(let target) = habit.schedule, target <= 0 {
+            return .notDue
+        }
+        if habit.kind == .quit {
+            if let quitState = ScheduleEngine.quitState(habitID: habit.id, checkIns: checkIns, on: dayKey) {
+                return quitState == .clean ? .completed : .slipped
+            }
+        } else if ScheduleEngine.isHabitCompleted(
             habit: habit,
             steps: steps,
             checkIns: checkIns,
             stepCheckIns: stepCheckIns,
             on: dayKey
-        )
-        if isCompleted {
+        ) {
             return .completed
         }
-        if habit.kind == .quit,
-           ScheduleEngine.quitState(habitID: habit.id, checkIns: checkIns, on: dayKey) == .slipped
-        {
-            return .slipped
-        }
         if case .timesPerWeek(let target) = habit.schedule {
-            guard target > 0 else { return .notDue }
             let weekDays = dayKey.weekDays(calendar: calendar).filter { $0 <= today }
             let completedInWeek = weekDays.reduce(0) { count, day in
-                count + (ScheduleEngine.isHabitCompleted(
-                    habit: habit,
-                    steps: steps,
-                    checkIns: checkIns,
-                    stepCheckIns: stepCheckIns,
-                    on: day
-                ) ? 1 : 0)
+                let done = habit.kind == .quit
+                    ? ScheduleEngine.quitState(habitID: habit.id, checkIns: checkIns, on: day) == .clean
+                    : ScheduleEngine.isHabitCompleted(
+                        habit: habit,
+                        steps: steps,
+                        checkIns: checkIns,
+                        stepCheckIns: stepCheckIns,
+                        on: day
+                    )
+                return count + (done ? 1 : 0)
             }
             if completedInWeek >= target {
                 return .notDue
@@ -327,31 +330,6 @@ nonisolated enum HabitStatsEngine {
         )
     }
 
-    static func calendarDayStatus(
-        habits: [HabitSnapshot],
-        stepsByHabit: [UUID: [StepSnapshot]] = [:],
-        checkInsByHabit: [UUID: [CheckInSnapshot]],
-        stepCheckInsByHabit: [UUID: [StepCheckInSnapshot]] = [:],
-        on dayKey: DayKey,
-        calendar: Calendar = DayKey.isoCalendar()
-    ) -> CalendarDayStatus {
-        let due = ScheduleEngine.dueHabits(from: habits, on: dayKey, calendar: calendar)
-        guard !due.isEmpty else { return .nothingDue }
-        var done = 0
-        for habit in due {
-            if ScheduleEngine.isHabitCompleted(
-                habit: habit,
-                steps: stepsByHabit[habit.id] ?? [],
-                checkIns: checkInsByHabit[habit.id] ?? [],
-                stepCheckIns: stepCheckInsByHabit[habit.id] ?? [],
-                on: dayKey
-            ) {
-                done += 1
-            }
-        }
-        return calendarDayStatus(from: ProgressCount(done: done, total: due.count))
-    }
-
     // MARK: - Helpers
 
     private static func calendarDayStatus(from progress: ProgressCount) -> CalendarDayStatus {
@@ -361,14 +339,14 @@ nonisolated enum HabitStatsEngine {
         return .noneDone
     }
 
-    private static func emptyStats(streakUnit: StreakUnit, startSerial: Int) -> HabitStats {
+    private static func emptyStats(streakUnit: StreakUnit, startSerial: Int, endSerial: Int) -> HabitStats {
         HabitStats(
             currentStreak: 0,
             bestStreak: 0,
             streakUnit: streakUnit,
             rate7: CompletionRate(completed: 0, due: 0),
             rate30: CompletionRate(completed: 0, due: 0),
-            last30Days: (startSerial..<(startSerial + 30)).map {
+            last30Days: (startSerial...endSerial).map {
                 HabitDayCell(dayKey: CivilDay.dayKey(fromSerial: $0), status: .notDue)
             },
             isCompletedToday: false
@@ -547,7 +525,7 @@ nonisolated enum HabitStatsEngine {
             }
             return value >= target
         case .quit:
-            return dayCheckIns.cleanHabitIDs.contains(habit.id)
+            return dayCheckIns.firstQuitStateByHabit[habit.id] == .clean
         case .routine:
             guard let activeStepIDs, !activeStepIDs.isEmpty, let doneStepIDs else { return false }
             return activeStepIDs.isSubset(of: doneStepIDs)
@@ -559,6 +537,9 @@ nonisolated enum HabitStatsEngine {
 /// Avoids ICU `Calendar` overhead inside streak and 30-day rate loops (local calendar
 /// dates have no time-of-day or DST transitions once converted to `DayKey`).
 private nonisolated enum CivilDay {
+    /// Serial day for `0001-01-01`, the minimum valid `DayKey`.
+    static let minSerial = -719_162
+
     static func serial(of dayKey: DayKey) -> Int {
         var it = dayKey.rawValue.utf8.makeIterator()
         func digit() -> Int { Int((it.next() ?? 48) - 48) }
@@ -627,25 +608,26 @@ private nonisolated enum CivilDay {
 
 private nonisolated struct DayCheckInIndex {
     let doneHabitIDs: Set<UUID>
-    let cleanHabitIDs: Set<UUID>
+    let firstQuitStateByHabit: [UUID: CheckInState]
     let firstValueByHabit: [UUID: Double]
 
     init(_ checkIns: [CheckInSnapshot], on dayKey: DayKey) {
         var done: Set<UUID> = []
-        var clean: Set<UUID> = []
+        var quitStates: [UUID: CheckInState] = [:]
         var values: [UUID: Double] = [:]
         for row in checkIns where row.deletedAt == nil && row.dayKey == dayKey {
             if values[row.habitID] == nil {
                 values[row.habitID] = row.value ?? 0
             }
+            if quitStates[row.habitID] == nil {
+                quitStates[row.habitID] = row.state
+            }
             if row.state == .done {
                 done.insert(row.habitID)
-            } else if row.state == .clean {
-                clean.insert(row.habitID)
             }
         }
         self.doneHabitIDs = done
-        self.cleanHabitIDs = clean
+        self.firstQuitStateByHabit = quitStates
         self.firstValueByHabit = values
     }
 }
@@ -688,12 +670,12 @@ private nonisolated struct HabitCompletionIndex {
             for row in checkIns where row.deletedAt == nil && row.habitID == habit.id && row.dayKey <= today {
                 let s = CivilDay.serial(of: row.dayKey)
                 if seen.insert(s).inserted {
-                    switch QuitState(rawValue: row.state.rawValue) {
+                    switch row.state {
                     case .clean:
                         completed.insert(s)
                     case .slipped:
                         slipped.insert(s)
-                    case nil:
+                    case .done:
                         break
                     }
                 }
