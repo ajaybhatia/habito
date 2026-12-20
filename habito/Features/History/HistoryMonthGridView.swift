@@ -1,0 +1,132 @@
+import Foundation
+import SwiftData
+import SwiftUI
+
+struct HistoryMonthGridView: View {
+    let month: HistoryMonth
+    let today: DayKey
+    let calendar: Calendar
+
+    @Query(filter: #Predicate<Habit> { $0.deletedAt == nil })
+    private var habits: [Habit]
+
+    @Query(filter: #Predicate<RoutineStep> { $0.deletedAt == nil })
+    private var steps: [RoutineStep]
+
+    @Query private var checkIns: [HabitCheckIn]
+    @Query private var stepCheckIns: [RoutineStepCheckIn]
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private let dayColumns = Array(repeating: GridItem(.flexible(), spacing: HabitoSpacing.xs), count: 7)
+
+    private var legendColumns: [GridItem] {
+        [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 180 : 120), spacing: HabitoSpacing.sm, alignment: .leading)]
+    }
+
+    init(month: HistoryMonth, today: DayKey, calendar: Calendar) {
+        self.month = month
+        self.today = today
+        self.calendar = calendar
+
+        // Include the Monday of the week containing the 1st for week-scoped lookback.
+        let startKey = month.firstDayKey.weekStart(calendar: calendar).rawValue
+        let endKey = month.lastDayKey(calendar: calendar).rawValue
+
+        _checkIns = Query(
+            filter: #Predicate<HabitCheckIn> {
+                $0.dayKey >= startKey && $0.dayKey <= endKey && $0.deletedAt == nil
+            }
+        )
+        _stepCheckIns = Query(
+            filter: #Predicate<RoutineStepCheckIn> {
+                $0.dayKey >= startKey && $0.dayKey <= endKey && $0.deletedAt == nil
+            }
+        )
+    }
+
+    var body: some View {
+        let habitSnapshots = habits.map(\.snapshot)
+        let stepSnapshots = steps.map(\.snapshot)
+        let checkInsByDay = Dictionary(grouping: checkIns.compactMap(\.snapshot), by: \.dayKey)
+        let stepCheckInsByDay = Dictionary(grouping: stepCheckIns.compactMap(\.snapshot), by: \.dayKey)
+        let cells = month.gridDays(calendar: calendar)
+        let headers = HistoryMonth.weekdayHeaders(calendar: calendar)
+
+        VStack(alignment: .leading, spacing: HabitoSpacing.md) {
+            LazyVGrid(columns: dayColumns, spacing: HabitoSpacing.xs) {
+                ForEach(headers) { header in
+                    Text(header.symbol)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color(.habitoTextSecondary))
+                        .frame(maxWidth: .infinity)
+                        .accessibilityLabel(header.fullName)
+                }
+            }
+            .accessibilityIdentifier("history.weekdays")
+
+            LazyVGrid(columns: dayColumns, spacing: HabitoSpacing.xs) {
+                ForEach(Array(cells.enumerated()), id: \.offset) { _, dayKey in
+                    if let dayKey {
+                        let isFuture = dayKey > today
+                        let status: CalendarDayStatus = isFuture
+                            ? .nothingDue
+                            : HabitStatsEngine.calendarDayStatus(
+                                habits: habitSnapshots,
+                                steps: stepSnapshots,
+                                checkIns: checkInsByDay[dayKey] ?? [],
+                                stepCheckIns: stepCheckInsByDay[dayKey] ?? [],
+                                on: dayKey,
+                                calendar: calendar
+                            )
+                        HistoryDayCellView(
+                            dayKey: dayKey,
+                            status: status,
+                            isToday: dayKey == today,
+                            isFuture: isFuture,
+                            calendar: calendar
+                        )
+                    } else {
+                        Color.clear
+                            .frame(minHeight: HabitoMetrics.minTapTarget)
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("history.calendar.grid")
+
+            Divider()
+
+            legend
+        }
+        .padding(HabitoSpacing.md)
+        .habitoSurface(cornerRadius: HabitoRadius.lg)
+    }
+
+    private var legend: some View {
+        let items: [(status: CalendarDayStatus, title: String, color: Color)] = [
+            (.allDone, "All done", Color(.habitForest)),
+            (.someDone, "Some done", Color(.habitAmber)),
+            (.noneDone, "None done", Color(.habitCoral)),
+            (.nothingDue, "Nothing due", Color(.habitoTextSecondary)),
+        ]
+
+        return LazyVGrid(columns: legendColumns, alignment: .leading, spacing: HabitoSpacing.sm) {
+            ForEach(items, id: \.title) { item in
+                HStack(spacing: HabitoSpacing.xs) {
+                    Image(systemName: HistoryDayCellView.symbolName(for: item.status))
+                        .font(.caption.bold())
+                        .foregroundStyle(item.color)
+                        .accessibilityHidden(true)
+                    Text(item.title)
+                        .font(.caption)
+                        .foregroundStyle(Color(.habitoTextSecondary))
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("history.legend")
+    }
+}
