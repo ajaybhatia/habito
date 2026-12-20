@@ -110,11 +110,11 @@ struct HistoryDayCellView: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .disabled(isFuture)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(isFuture ? [] : .isButton)
         .accessibilityIdentifier("history.day.\(dayKey.rawValue)")
+        .disabled(isFuture)
     }
 
     static func symbolName(for status: CalendarDayStatus) -> String {

@@ -150,10 +150,15 @@ nonisolated final class HistoryTests: XCTestCase {
         pastCell.tap()
         XCTAssertTrue(app.descendants(matching: .any)["history.detail.view"].waitForExistence(timeout: 5))
         // WIRE-ON-MERGE (T-05): verify check-in control toggle persists across calendar return, Today, and relaunch.
-        let quitCleanElement = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label CONTAINS %@", "Clean")
+        let quitCleanElement = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "today.quit.clean.")
         ).firstMatch
-        XCTAssertTrue(quitCleanElement.waitForExistence(timeout: 5), "Quit habit Clean state should be visible in day detail")
+        var swipes = 0
+        while !quitCleanElement.exists && swipes < 5 {
+            app.swipeUp()
+            swipes += 1
+        }
+        XCTAssertTrue(quitCleanElement.waitForExistence(timeout: 5), "Quit habit Clean control should be visible in day detail")
         attachScreenshot(of: app, named: "history-detail-past-light")
 
         goBack(in: app)
