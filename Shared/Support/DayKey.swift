@@ -15,24 +15,29 @@ nonisolated struct DayKey: RawRepresentable, Hashable, Comparable, Codable, Send
               let year = Int(components[0]),
               let month = Int(components[1]),
               let day = Int(components[2]),
-              year >= 1,
+              (1...9999).contains(year),
               (1...12).contains(month),
-              (1...31).contains(day)
+              (1...Self.daysInMonth(month, year: year)).contains(day)
         else {
             return nil
         }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
-        let dateComponents = DateComponents(year: year, month: month, day: day)
-        guard let date = calendar.date(from: dateComponents) else { return nil }
-        let check = calendar.dateComponents([.year, .month, .day], from: date)
-        guard check.year == year, check.month == month, check.day == day else { return nil }
         self.rawValue = rawValue
     }
 
+    private static func daysInMonth(_ month: Int, year: Int) -> Int {
+        switch month {
+        case 1, 3, 5, 7, 8, 10, 12: 31
+        case 4, 6, 9, 11: 30
+        case 2: ((year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)) ? 29 : 28
+        default: 0
+        }
+    }
+
     init(year: Int, month: Int, day: Int) {
-        precondition(year >= 1, "DayKey year must be >= 1")
-        self.rawValue = String(format: "%04d-%02d-%02d", year, month, day)
+        let formatted = String(format: "%04d-%02d-%02d", year, month, day)
+        precondition((1...9999).contains(year), "DayKey year must be in 1...9999")
+        precondition(DayKey(rawValue: formatted) != nil, "DayKey must represent a valid Gregorian date")
+        self.rawValue = formatted
     }
 
     static func < (lhs: DayKey, rhs: DayKey) -> Bool {
@@ -54,6 +59,7 @@ nonisolated struct DayKey: RawRepresentable, Hashable, Comparable, Codable, Send
 
     func date(calendar: Calendar = isoCalendar()) -> Date {
         let parts = rawValue.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return .distantPast }
         var comps = DateComponents()
         comps.year = parts[0]
         comps.month = parts[1]
