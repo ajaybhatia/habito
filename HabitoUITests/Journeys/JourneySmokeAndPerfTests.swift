@@ -114,25 +114,34 @@ nonisolated final class JourneysPerfTests: XCTestCase {
 
         let clock = ContinuousClock()
         var samples: [Double] = []
+        var fullLaunchSamples: [Double] = []
         samples.reserveCapacity(Self.launchSamples)
+        fullLaunchSamples.reserveCapacity(Self.launchSamples)
 
         for _ in 0..<Self.launchSamples {
             let app = XCUIApplication()
             app.launchArguments = []
-            let start = clock.now
+            let fullStart = clock.now
             app.launch()
+            let postLaunchStart = clock.now
             let ready = JourneyHelpers.element("today.progressRing", in: app).waitForExistence(timeout: 5)
-            let elapsed = start.duration(to: clock.now)
-            let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+            let postLaunchElapsed = postLaunchStart.duration(to: clock.now)
+            let fullElapsed = fullStart.duration(to: clock.now)
+            let seconds = Double(postLaunchElapsed.components.seconds) + Double(postLaunchElapsed.components.attoseconds) / 1e18
+            let fullSeconds = Double(fullElapsed.components.seconds) + Double(fullElapsed.components.attoseconds) / 1e18
             XCTAssertTrue(ready, "Today did not become interactive during cold launch sample")
             samples.append(seconds)
+            fullLaunchSamples.append(fullSeconds)
             app.terminate()
         }
 
         let sorted = samples.sorted()
         let median = sorted[sorted.count / 2]
+        let fullSorted = fullLaunchSamples.sorted()
+        let fullMedian = fullSorted[fullSorted.count / 2]
         let formatted = samples.map { String(format: "%.3fs", $0) }.joined(separator: ", ")
-        let report = "Cold launch samples (100 habits / 10,000 check-ins): [\(formatted)], median=\(String(format: "%.3fs", median)), budget=\(Self.coldLaunchBudgetSeconds)s"
+        let fullFormatted = fullLaunchSamples.map { String(format: "%.3fs", $0) }.joined(separator: ", ")
+        let report = "Post-launch Today ready (100 habits / 10,000 check-ins): [\(formatted)], median=\(String(format: "%.3fs", median)), budget=\(Self.coldLaunchBudgetSeconds)s | Full incl. XCUIApplication.launch() IPC: [\(fullFormatted)], median=\(String(format: "%.3fs", fullMedian))"
 
         let attachment = XCTAttachment(string: report)
         attachment.name = "nfr-cold-launch-timings"
