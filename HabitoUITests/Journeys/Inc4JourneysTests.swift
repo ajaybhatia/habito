@@ -196,7 +196,12 @@ nonisolated final class Inc4JourneysTests: XCTestCase {
         XCTAssertTrue(JourneyHelpers.element("diet.custom.list", in: app).waitForExistence(timeout: JourneyHelpers.defaultTimeout))
 
         // Return to Diet and verify Dinner entry retains its original 320 kcal snapshot.
-        JourneyHelpers.goBack(in: app)
+        let doneButton = JourneyHelpers.element("diet.custom.done", in: app)
+        if doneButton.exists {
+            doneButton.tap()
+        } else {
+            app.navigationBars.buttons.firstMatch.tap()
+        }
         XCTAssertTrue(JourneyHelpers.element("diet.view", in: app).waitForExistence(timeout: JourneyHelpers.defaultTimeout))
 
         let dinnerSection = JourneyHelpers.element("diet.meal.dinner", in: app)
@@ -555,21 +560,24 @@ nonisolated final class Inc4JourneysTests: XCTestCase {
         }
     }
 
-    /// Reads the daily calorie value from `diet.summary.kcal`, falling back to
-    /// `diet.summary.card` children when SwiftUI overrides child IDs (missing
-    /// `.accessibilityElement(children: .contain)` on `summaryCard` in `DietView`).
+    /// Reads the daily calorie value from `diet.summary.kcal` inside
+    /// `diet.summary.card` (which uses `.accessibilityElement(children: .contain)`),
+    /// falling back to scanning `diet.summary.card` descendant labels for the
+    /// numeric value preceding `"kcal"` or `"/ <target> kcal"`.
     @MainActor
     private func currentSummaryKcal(in app: XCUIApplication) -> Double {
         let direct = JourneyHelpers.element("diet.summary.kcal", in: app)
         if direct.exists {
             return parseNumber(from: direct.label)
         }
-        let cardItems = app.staticTexts.matching(identifier: "diet.summary.card").allElementsBoundByIndex
+        let card = JourneyHelpers.element("diet.summary.card", in: app)
+        let labels = card.descendants(matching: .any).allElementsBoundByIndex
+            .map(\.label)
+            .filter { !$0.isEmpty }
         // Find the numeric label immediately preceding "/ <target> kcal" or "kcal".
-        for (index, item) in cardItems.enumerated() where index > 0 {
-            let lbl = item.label
-            if lbl == "kcal" || (lbl.hasPrefix("/") && lbl.contains("kcal")) {
-                return parseNumber(from: cardItems[index - 1].label)
+        for (index, label) in labels.enumerated() where index > 0 {
+            if label == "kcal" || (label.hasPrefix("/") && label.contains("kcal")) {
+                return parseNumber(from: labels[index - 1])
             }
         }
         return 0
@@ -577,11 +585,30 @@ nonisolated final class Inc4JourneysTests: XCTestCase {
 
     @MainActor
     private func summaryCombinedText(in app: XCUIApplication) -> String {
-        let cardItems = app.staticTexts.matching(identifier: "diet.summary.card").allElementsBoundByIndex
-        if !cardItems.isEmpty {
-            return cardItems.map(\.label).joined(separator: " ")
+        let card = JourneyHelpers.element("diet.summary.card", in: app)
+        if card.exists {
+            let descendantLabels = card.descendants(matching: .any).allElementsBoundByIndex
+                .map(\.label)
+                .filter { !$0.isEmpty }
+            if !descendantLabels.isEmpty {
+                return descendantLabels.joined(separator: " ")
+            }
         }
-        return JourneyHelpers.element("diet.summary.card", in: app).label
+        let childIDs = [
+            "diet.summary.kcal",
+            "diet.summary.protein",
+            "diet.summary.carbs",
+            "diet.summary.fat",
+            "diet.summary.remaining",
+            "diet.summary.overGoal",
+            "diet.summary.setGoals",
+        ]
+        return childIDs
+            .compactMap { id -> String? in
+                let element = JourneyHelpers.element(id, in: app)
+                return element.exists && !element.label.isEmpty ? element.label : nil
+            }
+            .joined(separator: " ")
     }
 
     private func parseNumber(from text: String) -> Double {
