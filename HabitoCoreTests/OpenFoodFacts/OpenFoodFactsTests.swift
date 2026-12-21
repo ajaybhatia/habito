@@ -1,0 +1,359 @@
+import Foundation
+import Testing
+
+private final class FakeClock: Clock, @unchecked Sendable {
+    private let lock = NSLock()
+    private var current: Date
+
+    init(_ start: Date = Date(timeIntervalSince1970: 1_766_000_000)) {
+        self.current = start
+    }
+
+    func now() -> Date {
+        lock.withLock { current }
+    }
+
+    func advance(by seconds: TimeInterval) {
+        lock.withLock {
+            current = current.addingTimeInterval(seconds)
+        }
+    }
+}
+
+private final class MockHTTPDataFetcher: HTTPDataFetcher, @unchecked Sendable {
+    private let lock = NSLock()
+    private var responses: [Result<(Data, URLResponse), any Error>] = []
+    private(set) var recordedRequests: [URLRequest] = []
+
+    var callCount: Int {
+        lock.withLock { recordedRequests.count }
+    }
+
+    func enqueue(json: String, statusCode: Int = 200, url: URL? = nil) {
+        let data = Data(json.utf8)
+        let responseURL = url ?? URL(string: "https://world.openfoodfacts.org/api/v2/product/test.json")!
+        let response = HTTPURLResponse(
+            url: responseURL,
+            statusCode: statusCode,
+            httpVersion: "HTTP/1.1",
+            headerFields: nil
+        )!
+        lock.withLock {
+            responses.append(.success((data, response)))
+        }
+    }
+
+    func enqueue(data: Data, statusCode: Int = 200, url: URL? = nil) {
+        let responseURL = url ?? URL(string: "https://world.openfoodfacts.org/api/v2/product/test.json")!
+        let response = HTTPURLResponse(
+            url: responseURL,
+            statusCode: statusCode,
+            httpVersion: "HTTP/1.1",
+            headerFields: nil
+        )!
+        lock.withLock {
+            responses.append(.success((data, response)))
+        }
+    }
+
+    func enqueue(error: any Error) {
+        lock.withLock {
+            responses.append(.failure(error))
+        }
+    }
+
+    func fetch(request: URLRequest) async throws -> (Data, URLResponse) {
+        let next: Result<(Data, URLResponse), any Error> = lock.withLock {
+            recordedRequests.append(request)
+            guard !responses.isEmpty else {
+                return .failure(OFFError.networkUnavailable)
+            }
+            return responses.removeFirst()
+        }
+        return try next.get()
+    }
+}
+
+private func makeTempCacheURL() -> URL {
+    FileManager.default.temporaryDirectory
+        .appendingPathComponent("habito-off-tests-\(UUID().uuidString)", isDirectory: true)
+        .appendingPathComponent("cache.json", isDirectory: false)
+}
+
+private let validBarcodeFixture = """
+{
+  "status": 1,
+  "product": {
+    "code": "8901058851298",
+    "product_name": "Whole Wheat Atta",
+    "brands": "Aashirvaad",
+    "serving_size": "30 g",
+    "quantity": "5 kg",
+    "nutriments": {
+      "energy-kcal_100g": 340,
+      "proteins_100g": 11.8,
+      "carbohydrates_100g": 69.5,
+      "fat_100g": 1.7,
+      "fiber_100g": 10.7
+    }
+  }
+}
+"""
+
+private let missingEnergyFixture = """
+{
+  "status": 1,
+  "product": {
+    "code": "8901058851298",
+    "product_name": "Mystery Snack",
+    "nutriments": {
+      "proteins_100g": 5.0
+    }
+  }
+}
+"""
+
+private let searchFixture = """
+{
+  "products": [
+    {
+      "code": "12345678",
+      "product_name": "Rolled Oats",
+      "brands": "Quaker",
+      "serving_size": "40 g",
+      "nutriments": {
+        "energy-kcal_100g": 389,
+        "proteins_100g": 16.9,
+        "carbohydrates_100g": 66.3,
+        "fat_100g": 6.9,
+        "fiber_100g": 10.6
+      }
+    },
+    {
+      "code": "87654321",
+      "product_name": "Incomplete Oats",
+      "nutriments": {
+        "proteins_100g": 10.0
+      }
+    },
+    {
+      "code": "11223344",
+      "product_name_en": "Steel Cut Oats",
+      "nutriments": {
+        "energy-kcal_100g": 379,
+        "proteins_100g": 13.0,
+        "carbohydrates_100g": 68.0,
+        "fat_100g": 6.5
+      }
+    }
+  ]
+}
+"""
+
+@Suite("OpenFoodFactsTests")
+struct OpenFoodFactsTests {
+    @Test("Rejects invalid barcodes and accepts EAN-8, UPC-A, EAN-13 and GTIN-14")
+    func barcodeValidation() async {
+        let cacheURL = makeTempCacheURL()
+        defer { try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent()) }
+        let fetcher = MockHTTPDataFetcher()
+        let client = OpenFoodFactsClient(fetcher: fetcher, cache: OFFCacheStore(fileURL: cacheURL))
+
+        let invalid = ["", "   ", "1234567", "123456789012345", "12345abc", "1234 5678", "8901-0588"]
+        for code in invalid {
+            await #expect(throws: OFFError.invalidBarcode) {
+                _ = try await client.lookupBarcode(code)
+            }
+        }
+        #expect(fetcher.callCount == 0)
+
+        let valid = ["12345678", "012345678905", "8901058851298", "00012345678905"]
+        for code in valid {
+            #expect(OpenFoodFactsClient.isValidBarcode(code))
+        }
+    }
+
+    @Test("Decodes valid barcode fixture with attribution and expected request headers")
+    func validBarcodeLookup() async throws {
+        let cacheURL = makeTempCacheURL()
+        defer { try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent()) }
+        let fetcher = MockHTTPDataFetcher()
+        fetcher.enqueue(json: validBarcodeFixture)
+        let client = OpenFoodFactsClient(fetcher: fetcher, cache: OFFCacheStore(fileURL: cacheURL))
+
+        let product = try await client.lookupBarcode("8901058851298")
+
+        #expect(product.barcode == "8901058851298")
+        #expect(product.name == "Whole Wheat Atta")
+        #expect(product.brand == "Aashirvaad")
+        #expect(product.kcalPer100g == 340)
+        #expect(product.proteinPer100g == 11.8)
+        #expect(product.carbsPer100g == 69.5)
+        #expect(product.fatPer100g == 1.7)
+        #expect(product.fiberPer100g == 10.7)
+        #expect(product.servingSize == "30 g")
+        #expect(product.quantity == "5 kg")
+        #expect(product.attribution == "Open Food Facts (ODbL)")
+
+        let request = try #require(fetcher.recordedRequests.first)
+        let requestURL = try #require(request.url)
+        let components = try #require(URLComponents(url: requestURL, resolvingAgainstBaseURL: false))
+        #expect(components.scheme == "https")
+        #expect(components.host == "world.openfoodfacts.org")
+        #expect(components.path == "/api/v2/product/8901058851298.json")
+        #expect(components.queryItems?.first { $0.name == "fields" }?.value == OpenFoodFactsClient.requestedFields)
+        #expect(request.value(forHTTPHeaderField: "User-Agent") == "Habito/1.0 (iOS)")
+    }
+
+    @Test("Maps missing product, missing energy, server error, offline and invalid JSON")
+    func errorMapping() async {
+        let cacheURL = makeTempCacheURL()
+        defer { try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent()) }
+        let cache = OFFCacheStore(fileURL: cacheURL)
+        let fetcher = MockHTTPDataFetcher()
+        let client = OpenFoodFactsClient(fetcher: fetcher, cache: cache)
+
+        fetcher.enqueue(json: "{\"status\": 0}")
+        await #expect(throws: OFFError.notFound) {
+            _ = try await client.lookupBarcode("12345678")
+        }
+
+        fetcher.enqueue(json: "{}", statusCode: 404)
+        await #expect(throws: OFFError.notFound) {
+            _ = try await client.lookupBarcode("12345678")
+        }
+
+        fetcher.enqueue(json: missingEnergyFixture)
+        await #expect(throws: OFFError.missingEnergy) {
+            _ = try await client.lookupBarcode("8901058851298")
+        }
+
+        fetcher.enqueue(json: "server error", statusCode: 500)
+        await #expect(throws: OFFError.serverError(500)) {
+            _ = try await client.lookupBarcode("12345678")
+        }
+
+        fetcher.enqueue(error: URLError(.notConnectedToInternet))
+        await #expect(throws: OFFError.networkUnavailable) {
+            _ = try await client.lookupBarcode("12345678")
+        }
+
+        fetcher.enqueue(json: "{not valid json")
+        await #expect(throws: OFFError.invalidResponse) {
+            _ = try await client.lookupBarcode("12345678")
+        }
+    }
+
+    @Test("Parses search fixture, builds query URL and filters products missing energy")
+    func searchProductsAndFiltering() async throws {
+        let cacheURL = makeTempCacheURL()
+        defer { try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent()) }
+        let fetcher = MockHTTPDataFetcher()
+        fetcher.enqueue(json: searchFixture)
+        let client = OpenFoodFactsClient(fetcher: fetcher, cache: OFFCacheStore(fileURL: cacheURL))
+
+        #expect(try await client.searchProducts(query: "   ").isEmpty)
+        #expect(try await client.searchProducts(query: "o").isEmpty)
+        #expect(fetcher.callCount == 0)
+
+        let results = try await client.searchProducts(query: "  oats  ")
+        #expect(results.count == 2)
+        #expect(results.map(\.name) == ["Rolled Oats", "Steel Cut Oats"])
+        #expect(results.allSatisfy { $0.attribution == "Open Food Facts (ODbL)" })
+
+        let request = try #require(fetcher.recordedRequests.first)
+        let requestURL = try #require(request.url)
+        let components = try #require(URLComponents(url: requestURL, resolvingAgainstBaseURL: false))
+        #expect(components.path == "/cgi/search.pl")
+        #expect(components.queryItems?.first { $0.name == "search_terms" }?.value == "oats")
+        #expect(components.queryItems?.first { $0.name == "json" }?.value == "1")
+        #expect(components.queryItems?.first { $0.name == "page_size" }?.value == "20")
+        #expect(components.queryItems?.first { $0.name == "fields" }?.value == OpenFoodFactsClient.requestedFields)
+    }
+
+    @Test("Caches barcode results for 30 days and falls back to network after expiry")
+    func thirtyDayCacheTTLAndFallback() async throws {
+        let cacheURL = makeTempCacheURL()
+        defer { try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent()) }
+        let clock = FakeClock()
+        let cache = OFFCacheStore(fileURL: cacheURL, clock: clock)
+        let fetcher = MockHTTPDataFetcher()
+        fetcher.enqueue(json: validBarcodeFixture)
+        fetcher.enqueue(json: validBarcodeFixture.replacingOccurrences(of: "340", with: "355"))
+        let client = OpenFoodFactsClient(fetcher: fetcher, cache: cache)
+
+        let first = try await client.lookupBarcode("8901058851298")
+        #expect(first.kcalPer100g == 340)
+        #expect(fetcher.callCount == 1)
+
+        clock.advance(by: 30 * 24 * 60 * 60 - 1)
+        let cached = try await client.lookupBarcode("8901058851298")
+        #expect(cached.kcalPer100g == 340)
+        #expect(fetcher.callCount == 1)
+
+        clock.advance(by: 2)
+        let refreshed = try await client.lookupBarcode("8901058851298")
+        #expect(refreshed.kcalPer100g == 355)
+        #expect(fetcher.callCount == 2)
+    }
+
+    @Test("Evicts oldest entries when cache exceeds max entry count and persists to disk")
+    func cacheMaxEntryEviction() async {
+        let cacheURL = makeTempCacheURL()
+        defer { try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent()) }
+        let clock = FakeClock()
+        let cache = OFFCacheStore(fileURL: cacheURL, maxEntries: 3, clock: clock)
+
+        for index in 1...4 {
+            let code = String(format: "1000000%d", index)
+            let product = OFFProduct(
+                barcode: code,
+                name: "Product \(index)",
+                kcalPer100g: Double(index * 100),
+                proteinPer100g: 1,
+                carbsPer100g: 2,
+                fatPer100g: 3
+            )
+            await cache.setProduct(product, forBarcode: code)
+            clock.advance(by: 10)
+        }
+
+        #expect(await cache.entryCount() == 3)
+        #expect(await cache.product(forBarcode: "10000001") == nil)
+        #expect(await cache.product(forBarcode: "10000004") != nil)
+
+        let reloaded = OFFCacheStore(fileURL: cacheURL, maxEntries: 3, clock: clock)
+        #expect(await reloaded.entryCount() == 3)
+        #expect(await reloaded.product(forBarcode: "10000001") == nil)
+        #expect(await reloaded.product(forBarcode: "10000002")?.name == "Product 2")
+        #expect(await reloaded.product(forBarcode: "10000004")?.name == "Product 4")
+    }
+
+    @Test("Enforces response size cap")
+    func responseSizeCap() async {
+        let cacheURL = makeTempCacheURL()
+        defer { try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent()) }
+        let fetcher = MockHTTPDataFetcher()
+        let oversized = Data(repeating: 0x7B, count: OpenFoodFactsClient.defaultMaxResponseBytes + 1)
+        fetcher.enqueue(data: oversized)
+        let client = OpenFoodFactsClient(fetcher: fetcher, cache: OFFCacheStore(fileURL: cacheURL))
+
+        await #expect(throws: OFFError.invalidResponse) {
+            _ = try await client.lookupBarcode("8901058851298")
+        }
+    }
+
+    @Test("URLSessionHTTPDataFetcher rejects non-HTTPS and unexpected hosts")
+    func fetcherHostAndSchemeEnforcement() async {
+        let fetcher = URLSessionHTTPDataFetcher()
+        let httpRequest = URLRequest(url: URL(string: "http://world.openfoodfacts.org/api/v2/product/12345678.json")!)
+        let wrongHostRequest = URLRequest(url: URL(string: "https://example.com/api/v2/product/12345678.json")!)
+
+        await #expect(throws: OFFError.invalidResponse) {
+            _ = try await fetcher.fetch(request: httpRequest)
+        }
+        await #expect(throws: OFFError.invalidResponse) {
+            _ = try await fetcher.fetch(request: wrongHostRequest)
+        }
+    }
+}
