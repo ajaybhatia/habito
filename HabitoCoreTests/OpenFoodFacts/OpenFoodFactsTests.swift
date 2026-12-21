@@ -356,4 +356,203 @@ struct OpenFoodFactsTests {
             _ = try await fetcher.fetch(request: wrongHostRequest)
         }
     }
+
+    @Test("Rejects non-ASCII digits and trims whitespace around barcodes")
+    func barcodeValidationEdgeCases() async throws {
+        let cacheURL = makeTempCacheURL()
+        defer { try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent()) }
+        let fetcher = MockHTTPDataFetcher()
+        fetcher.enqueue(json: validBarcodeFixture)
+        let client = OpenFoodFactsClient(fetcher: fetcher, cache: OFFCacheStore(fileURL: cacheURL))
+
+        let nonASCIIDigits = ["１２３４５６７８", "١٢٣٤٥٦٧٨", "1234567８"]
+        for code in nonASCIIDigits {
+            await #expect(throws: OFFError.invalidBarcode) {
+                _ = try await client.lookupBarcode(code)
+            }
+        }
+        #expect(fetcher.callCount == 0)
+
+        let product = try await client.lookupBarcode("  8901058851298  ")
+        #expect(product.barcode == "8901058851298")
+        #expect(fetcher.callCount == 1)
+    }
+
+    @Test("Corrupted or truncated cache file falls back to empty and remains usable")
+    func corruptedCacheFileFallback() async throws {
+        let cacheURL = makeTempCacheURL()
+        defer { try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent()) }
+        let directory = cacheURL.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data("{not json".utf8).write(to: cacheURL)
+
+        let cache = OFFCacheStore(fileURL: cacheURL)
+        #expect(await cache.product(forBarcode: "8901058851298") == nil)
+        #expect(await cache.entryCount() == 0)
+
+        let product = OFFProduct(
+            barcode: "8901058851298",
+            name: "Recovered",
+            kcalPer100g: 100,
+            proteinPer100g: 1,
+            carbsPer100g: 2,
+            fatPer100g: 3
+        )
+        await cache.setProduct(product, forBarcode: "8901058851298")
+        #expect(await cache.product(forBarcode: "8901058851298")?.name == "Recovered")
+
+        let reloaded = OFFCacheStore(fileURL: cacheURL)
+        #expect(await reloaded.product(forBarcode: "8901058851298")?.name == "Recovered")
+    }
+
+    @Test("Treats exact 30-day boundary as expired")
+    func exactTTLBoundaryExpiresEntry() async {
+        let cacheURL = makeTempCacheURL()
+        defer { try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent()) }
+        let clock = FakeClock()
+        let cache = OFFCacheStore(fileURL: cacheURL, clock: clock)
+        let product = OFFProduct(
+            barcode: "12345678",
+            name: "Boundary",
+            kcalPer100g: 100,
+            proteinPer100g: 1,
+            carbsPer100g: 2,
+            fatPer100g: 3
+        )
+
+        await cache.setProduct(product, forBarcode: "12345678")
+        clock.advance(by: 30 * 24 * 60 * 60)
+        #expect(await cache.product(forBarcode: "12345678") == nil)
+    }
+
+    @Test("Rejects invalid kcal values and sanitizes invalid macro values")
+    func invalidNutrimentValues() async throws {
+        let cacheURL = makeTempCacheURL()
+        defer { try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent()) }
+        let fetcher = MockHTTPDataFetcher()
+        let client = OpenFoodFactsClient(fetcher: fetcher, cache: OFFCacheStore(fileURL: cacheURL))
+
+        // Negative kcal is present but invalid -> missingEnergy (no usable energy).
+        fetcher.enqueue(json: """
+        {
+          "status": 1,
+          "product": {
+            "code": "12345678",
+            "product_name": "Bad Kcal",
+            "nutriments": { "energy-kcal_100g": -1, "proteins_100g": 1 }
+          }
+        }
+        """)
+        await #expect(throws: OFFError.missingEnergy) {
+            _ = try await client.lookupBarcode("12345678")
+        }
+
+        // Non-numeric nutriment values make the payload unreadable.
+        fetcher.enqueue(json: """
+        {
+          "status": 1,
+          "product": {
+            "code": "12345678",
+            "product_name": "Bad Type",
+            "nutriments": { "energy-kcal_100g": "lots" }
+          }
+        }
+        """)
+        await #expect(throws: OFFError.invalidResponse) {
+            _ = try await client.lookupBarcode("12345678")
+        }
+
+        // Negative macros are sanitized; missing macros default to 0/nil.
+        fetcher.enqueue(json: """
+        {
+          "status": 1,
+          "product": {
+            "code": "12345678",
+            "product_name": "Weird Macros",
+            "nutriments": {
+              "energy-kcal_100g": 100,
+              "proteins_100g": -5,
+              "carbohydrates_100g": -0.1,
+              "fiber_100g": -1
+            }
+          }
+        }
+        """)
+        let product = try await client.lookupBarcode("12345678")
+        #expect(product.kcalPer100g == 100)
+        #expect(product.proteinPer100g == 0)
+        #expect(product.carbsPer100g == 0)
+        #expect(product.fatPer100g == 0)
+        #expect(product.fiberPer100g == nil)
+    }
+
+    @Test("Caches search results by normalized query and expires them")
+    func searchCacheNormalizationAndExpiry() async throws {
+        let cacheURL = makeTempCacheURL()
+        defer { try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent()) }
+        let clock = FakeClock()
+        let cache = OFFCacheStore(fileURL: cacheURL, clock: clock)
+        let fetcher = MockHTTPDataFetcher()
+        fetcher.enqueue(json: searchFixture)
+        fetcher.enqueue(json: searchFixture)
+        let client = OpenFoodFactsClient(fetcher: fetcher, cache: cache)
+
+        let first = try await client.searchProducts(query: "  Oats  ")
+        #expect(first.count == 2)
+        #expect(fetcher.callCount == 1)
+
+        let cached = try await client.searchProducts(query: "OATS")
+        #expect(cached.map(\.name) == first.map(\.name))
+        #expect(fetcher.callCount == 1)
+
+        clock.advance(by: 30 * 24 * 60 * 60)
+        let refreshed = try await client.searchProducts(query: "oats")
+        #expect(refreshed.count == 2)
+        #expect(fetcher.callCount == 2)
+    }
+
+    @Test("Handles concurrent cache reads and writes without corruption")
+    func concurrentCacheAccess() async {
+        let cacheURL = makeTempCacheURL()
+        defer { try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent()) }
+        let cache = OFFCacheStore(fileURL: cacheURL, maxEntries: 200)
+
+        await withTaskGroup(of: Void.self) { group in
+            for index in 0..<40 {
+                group.addTask {
+                    let code = String(format: "200000%02d", index)
+                    let product = OFFProduct(
+                        barcode: code,
+                        name: "Concurrent \(index)",
+                        kcalPer100g: Double(index),
+                        proteinPer100g: 1,
+                        carbsPer100g: 1,
+                        fatPer100g: 1
+                    )
+                    await cache.setProduct(product, forBarcode: code)
+                    _ = await cache.product(forBarcode: code)
+                    await cache.setProducts([product], forQuery: "q\(index)")
+                    _ = await cache.products(forQuery: "q\(index)")
+                }
+            }
+        }
+
+        let count = await cache.entryCount()
+        #expect(count > 0)
+        #expect(count <= 200)
+        let sample = await cache.product(forBarcode: "20000039")
+        #expect(sample?.name == "Concurrent 39")
+    }
+
+    @Test("Treats blank/whitespace search query as empty and does not cache")
+    func blankSearchQuery() async throws {
+        let cacheURL = makeTempCacheURL()
+        defer { try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent()) }
+        let fetcher = MockHTTPDataFetcher()
+        let client = OpenFoodFactsClient(fetcher: fetcher, cache: OFFCacheStore(fileURL: cacheURL))
+
+        #expect(try await client.searchProducts(query: "").isEmpty)
+        #expect(try await client.searchProducts(query: "   \n\t  ").isEmpty)
+        #expect(fetcher.callCount == 0)
+    }
 }
