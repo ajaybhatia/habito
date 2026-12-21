@@ -469,6 +469,12 @@ nonisolated enum ExportArchiveValidator {
             .habitCheckIn(try decoder.decode(HabitCheckInPayload.self, from: data))
         case .routineStepCheckIns:
             .routineStepCheckIn(try decoder.decode(RoutineStepCheckInPayload.self, from: data))
+        case .customFoods:
+            .customFood(try decoder.decode(CustomFoodPayload.self, from: data))
+        case .foodEntries:
+            .foodEntry(try decoder.decode(FoodEntryPayload.self, from: data))
+        case .foodGoals:
+            .foodGoal(try decoder.decode(FoodGoalPayload.self, from: data))
         }
     }
 
@@ -521,9 +527,29 @@ nonisolated enum ExportArchiveValidator {
                 guard DayKey(rawValue: stepCheckIn.dayKey) != nil else {
                     throw ValidationError.invalidDayKey
                 }
+            case .customFood(let food):
+                _ = try food.validated()
+            case .foodEntry(let entry):
+                _ = try entry.validated()
+            case .foodGoal(let goal):
+                _ = try goal.validated()
             }
             return nil
         } catch let error as ValidationError {
+            return ArchiveValidationError(
+                code: .invalidRecordData,
+                collection: collection,
+                recordIndex: index,
+                message: error.errorDescription ?? "Record field validation failed."
+            )
+        } catch let error as DietValidationError {
+            return ArchiveValidationError(
+                code: .invalidRecordData,
+                collection: collection,
+                recordIndex: index,
+                message: error.errorDescription ?? "Record field validation failed."
+            )
+        } catch let error as DietPayloadError {
             return ArchiveValidationError(
                 code: .invalidRecordData,
                 collection: collection,
@@ -565,6 +591,15 @@ enum ExportArchiveService {
         let stepCheckIns = try context.fetch(
             FetchDescriptor<RoutineStepCheckIn>(predicate: #Predicate { $0.deletedAt == nil })
         )
+        let customFoods = try context.fetch(
+            FetchDescriptor<CustomFood>(predicate: #Predicate { $0.deletedAt == nil })
+        )
+        let foodEntries = try context.fetch(
+            FetchDescriptor<FoodEntry>(predicate: #Predicate { $0.deletedAt == nil })
+        )
+        let foodGoals = try context.fetch(
+            FetchDescriptor<FoodGoal>(predicate: #Predicate { $0.deletedAt == nil })
+        )
 
         let byID: (ExportRecord, ExportRecord) -> Bool = {
             $0.id.uuidString.lowercased() < $1.id.uuidString.lowercased()
@@ -585,6 +620,15 @@ enum ExportArchiveService {
                 .sorted(by: byID),
             SyncCollection.routineStepCheckIns.rawValue: stepCheckIns
                 .map { ExportRecord(id: $0.id, updatedAt: $0.updatedAt, payload: .routineStepCheckIn(RoutineStepCheckInPayload(model: $0))) }
+                .sorted(by: byID),
+            SyncCollection.customFoods.rawValue: customFoods
+                .map { ExportRecord(id: $0.id, updatedAt: $0.updatedAt, payload: .customFood(CustomFoodPayload(model: $0))) }
+                .sorted(by: byID),
+            SyncCollection.foodEntries.rawValue: foodEntries
+                .map { ExportRecord(id: $0.id, updatedAt: $0.updatedAt, payload: .foodEntry(FoodEntryPayload(model: $0))) }
+                .sorted(by: byID),
+            SyncCollection.foodGoals.rawValue: foodGoals
+                .map { ExportRecord(id: $0.id, updatedAt: $0.updatedAt, payload: .foodGoal(FoodGoalPayload(model: $0))) }
                 .sorted(by: byID),
         ]
 
@@ -658,6 +702,15 @@ enum ExportArchiveService {
         let existingStepCheckIns = Dictionary(
             uniqueKeysWithValues: (try context.fetch(FetchDescriptor<RoutineStepCheckIn>())).map { ($0.id, $0) }
         )
+        let existingCustomFoods = Dictionary(
+            uniqueKeysWithValues: (try context.fetch(FetchDescriptor<CustomFood>())).map { ($0.id, $0) }
+        )
+        let existingFoodEntries = Dictionary(
+            uniqueKeysWithValues: (try context.fetch(FetchDescriptor<FoodEntry>())).map { ($0.id, $0) }
+        )
+        let existingFoodGoals = Dictionary(
+            uniqueKeysWithValues: (try context.fetch(FetchDescriptor<FoodGoal>())).map { ($0.id, $0) }
+        )
 
         if mode == .replace {
             let groupIDs = Set(archive.records(for: .habitGroups).map(\.id))
@@ -665,15 +718,21 @@ enum ExportArchiveService {
             let stepIDs = Set(archive.records(for: .routineSteps).map(\.id))
             let checkInIDs = Set(archive.records(for: .habitCheckIns).map(\.id))
             let stepCheckInIDs = Set(archive.records(for: .routineStepCheckIns).map(\.id))
+            let customFoodIDs = Set(archive.records(for: .customFoods).map(\.id))
+            let foodEntryIDs = Set(archive.records(for: .foodEntries).map(\.id))
+            let foodGoalIDs = Set(archive.records(for: .foodGoals).map(\.id))
 
             softDeleted += softDeleteMissingActive(existingGroups, keeping: groupIDs, at: now, deviceID: deviceID)
             softDeleted += softDeleteMissingActive(existingHabits, keeping: habitIDs, at: now, deviceID: deviceID)
             softDeleted += softDeleteMissingActive(existingSteps, keeping: stepIDs, at: now, deviceID: deviceID)
             softDeleted += softDeleteMissingActive(existingCheckIns, keeping: checkInIDs, at: now, deviceID: deviceID)
             softDeleted += softDeleteMissingActive(existingStepCheckIns, keeping: stepCheckInIDs, at: now, deviceID: deviceID)
+            softDeleted += softDeleteMissingActive(existingCustomFoods, keeping: customFoodIDs, at: now, deviceID: deviceID)
+            softDeleted += softDeleteMissingActive(existingFoodEntries, keeping: foodEntryIDs, at: now, deviceID: deviceID)
+            softDeleted += softDeleteMissingActive(existingFoodGoals, keeping: foodGoalIDs, at: now, deviceID: deviceID)
         }
 
-        // Apply in dependency order: groups -> habits -> steps -> check-ins -> step check-ins.
+        // Apply in dependency order: groups -> habits -> steps -> check-ins -> step check-ins -> diet records.
         for record in archive.records(for: .habitGroups) {
             guard case .habitGroup(let payload) = record.payload else { continue }
             if let existing = existingGroups[record.id] {
@@ -737,6 +796,51 @@ enum ExportArchiveService {
         for record in archive.records(for: .routineStepCheckIns) {
             guard case .routineStepCheckIn(let payload) = record.payload else { continue }
             if let existing = existingStepCheckIns[record.id] {
+                if mode == .replace || record.updatedAt > existing.updatedAt {
+                    payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
+                    updated += 1
+                } else {
+                    skipped += 1
+                }
+            } else {
+                context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
+                inserted += 1
+            }
+        }
+
+        for record in archive.records(for: .customFoods) {
+            guard case .customFood(let payload) = record.payload else { continue }
+            if let existing = existingCustomFoods[record.id] {
+                if mode == .replace || record.updatedAt > existing.updatedAt {
+                    payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
+                    updated += 1
+                } else {
+                    skipped += 1
+                }
+            } else {
+                context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
+                inserted += 1
+            }
+        }
+
+        for record in archive.records(for: .foodEntries) {
+            guard case .foodEntry(let payload) = record.payload else { continue }
+            if let existing = existingFoodEntries[record.id] {
+                if mode == .replace || record.updatedAt > existing.updatedAt {
+                    payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
+                    updated += 1
+                } else {
+                    skipped += 1
+                }
+            } else {
+                context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
+                inserted += 1
+            }
+        }
+
+        for record in archive.records(for: .foodGoals) {
+            guard case .foodGoal(let payload) = record.payload else { continue }
+            if let existing = existingFoodGoals[record.id] {
                 if mode == .replace || record.updatedAt > existing.updatedAt {
                     payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
                     updated += 1

@@ -115,7 +115,7 @@ actor SyncEngine {
         status = .idle
     }
 
-    /// Pushes all dirty records in FK-safe order (`HabitGroup`, `Habit`, `RoutineStep`, `HabitCheckIn`, `RoutineStepCheckIn`).
+    /// Pushes all dirty records in FK-safe order (`HabitGroup`, `Habit`, `RoutineStep`, `HabitCheckIn`, `RoutineStepCheckIn`, `CustomFood`, `FoodEntry`, `FoodGoal`).
     @discardableResult
     func pushDirtyRecords() async throws -> Int {
         let snapshots = try collectDirtySnapshots()
@@ -162,7 +162,7 @@ actor SyncEngine {
 
                 let payload: SyncRecordPayload
                 do {
-                    payload = try dto.decodePayload(for: collection)
+                    payload = try dto.decodePayload(for: collection).validatedForApply()
                 } catch {
                     skippedTotal += 1
                     continue
@@ -312,6 +312,48 @@ actor SyncEngine {
             ))
         }
 
+        let dirtyCustomFoods = try modelContext.fetch(
+            FetchDescriptor<CustomFood>(predicate: #Predicate { $0.isDirty == true })
+        )
+        for food in dirtyCustomFoods {
+            let dto = try SyncRecordDTO(userID: userID, envelope: SyncRecordEnvelope(model: food))
+            result.append(DirtySnapshot(
+                collection: .customFoods,
+                id: food.id,
+                updatedAt: food.updatedAt,
+                deviceID: food.modifiedByDeviceID,
+                dto: dto
+            ))
+        }
+
+        let dirtyFoodEntries = try modelContext.fetch(
+            FetchDescriptor<FoodEntry>(predicate: #Predicate { $0.isDirty == true })
+        )
+        for entry in dirtyFoodEntries {
+            let dto = try SyncRecordDTO(userID: userID, envelope: SyncRecordEnvelope(model: entry))
+            result.append(DirtySnapshot(
+                collection: .foodEntries,
+                id: entry.id,
+                updatedAt: entry.updatedAt,
+                deviceID: entry.modifiedByDeviceID,
+                dto: dto
+            ))
+        }
+
+        let dirtyFoodGoals = try modelContext.fetch(
+            FetchDescriptor<FoodGoal>(predicate: #Predicate { $0.isDirty == true })
+        )
+        for goal in dirtyFoodGoals {
+            let dto = try SyncRecordDTO(userID: userID, envelope: SyncRecordEnvelope(model: goal))
+            result.append(DirtySnapshot(
+                collection: .foodGoals,
+                id: goal.id,
+                updatedAt: goal.updatedAt,
+                deviceID: goal.modifiedByDeviceID,
+                dto: dto
+            ))
+        }
+
         return result
     }
 
@@ -348,6 +390,24 @@ actor SyncEngine {
                 }
             case .routineStepCheckIns:
                 if let model = try fetchRoutineStepCheckIn(id: snapshot.id),
+                   model.updatedAt == snapshot.updatedAt,
+                   model.modifiedByDeviceID == snapshot.deviceID {
+                    model.isDirty = false
+                }
+            case .customFoods:
+                if let model = try fetchCustomFood(id: snapshot.id),
+                   model.updatedAt == snapshot.updatedAt,
+                   model.modifiedByDeviceID == snapshot.deviceID {
+                    model.isDirty = false
+                }
+            case .foodEntries:
+                if let model = try fetchFoodEntry(id: snapshot.id),
+                   model.updatedAt == snapshot.updatedAt,
+                   model.modifiedByDeviceID == snapshot.deviceID {
+                    model.isDirty = false
+                }
+            case .foodGoals:
+                if let model = try fetchFoodGoal(id: snapshot.id),
                    model.updatedAt == snapshot.updatedAt,
                    model.modifiedByDeviceID == snapshot.deviceID {
                     model.isDirty = false
@@ -491,6 +551,84 @@ actor SyncEngine {
                 ))
             }
             return true
+
+        case .customFood(let foodPayload):
+            if let existing = try fetchCustomFood(id: dto.id) {
+                guard SyncLWW.shouldApplyRemote(
+                    updatedAt: dto.updatedAt,
+                    deviceID: dto.deviceID,
+                    over: existing.updatedAt,
+                    deviceID: existing.modifiedByDeviceID
+                ) else { return false }
+                foodPayload.apply(
+                    to: existing,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                )
+            } else {
+                modelContext.insert(foodPayload.toModel(
+                    id: dto.id,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                ))
+            }
+            return true
+
+        case .foodEntry(let entryPayload):
+            if let existing = try fetchFoodEntry(id: dto.id) {
+                guard SyncLWW.shouldApplyRemote(
+                    updatedAt: dto.updatedAt,
+                    deviceID: dto.deviceID,
+                    over: existing.updatedAt,
+                    deviceID: existing.modifiedByDeviceID
+                ) else { return false }
+                entryPayload.apply(
+                    to: existing,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                )
+            } else {
+                modelContext.insert(entryPayload.toModel(
+                    id: dto.id,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                ))
+            }
+            return true
+
+        case .foodGoal(let goalPayload):
+            if let existing = try fetchFoodGoal(id: dto.id) {
+                guard SyncLWW.shouldApplyRemote(
+                    updatedAt: dto.updatedAt,
+                    deviceID: dto.deviceID,
+                    over: existing.updatedAt,
+                    deviceID: existing.modifiedByDeviceID
+                ) else { return false }
+                goalPayload.apply(
+                    to: existing,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                )
+            } else {
+                modelContext.insert(goalPayload.toModel(
+                    id: dto.id,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                ))
+            }
+            return true
         }
     }
 
@@ -520,6 +658,24 @@ actor SyncEngine {
 
     private func fetchRoutineStepCheckIn(id: UUID) throws -> RoutineStepCheckIn? {
         var descriptor = FetchDescriptor<RoutineStepCheckIn>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return try modelContext.fetch(descriptor).first
+    }
+
+    private func fetchCustomFood(id: UUID) throws -> CustomFood? {
+        var descriptor = FetchDescriptor<CustomFood>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return try modelContext.fetch(descriptor).first
+    }
+
+    private func fetchFoodEntry(id: UUID) throws -> FoodEntry? {
+        var descriptor = FetchDescriptor<FoodEntry>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return try modelContext.fetch(descriptor).first
+    }
+
+    private func fetchFoodGoal(id: UUID) throws -> FoodGoal? {
+        var descriptor = FetchDescriptor<FoodGoal>(predicate: #Predicate { $0.id == id })
         descriptor.fetchLimit = 1
         return try modelContext.fetch(descriptor).first
     }
