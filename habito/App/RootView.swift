@@ -29,17 +29,10 @@ struct RootView: View {
         ZStack {
             if appLock.isLocked {
                 PrivacyLockCoverView()
-                    .zIndex(2)
+            } else if appLock.showAppSwitcherCover {
+                AppSwitcherCoverView()
             } else {
                 mainShell
-                    .opacity(appLock.showAppSwitcherCover ? 0 : 1)
-                    .allowsHitTesting(!appLock.showAppSwitcherCover)
-                    .accessibilityHidden(appLock.showAppSwitcherCover)
-
-                if appLock.showAppSwitcherCover {
-                    AppSwitcherCoverView()
-                        .zIndex(1)
-                }
             }
         }
         .onOpenURL { url in
