@@ -30,7 +30,7 @@ struct SyncEngineTests {
         let stepID = UUID()
         let dayKey = "2026-12-20"
         let checkInID = DeterministicID.habitCheckInID(habitID: habitID, dayKey: DayKey(rawValue: dayKey)!)
-        let stepCheckInID = DeterministicID.routineStepCheckInID(stepID: stepID, dayKey: DayKey(rawValue: dayKey)!)
+        let stepCheckInID = DeterministicID.stepCheckInID(stepID: stepID, dayKey: DayKey(rawValue: dayKey)!)
 
         ctxA.insert(HabitGroup(
             id: groupID,
