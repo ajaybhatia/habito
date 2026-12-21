@@ -134,6 +134,14 @@ struct AuthSheet: View {
                 }
             }
         }
+        .onChange(of: mode) { _, _ in
+            coordinator.errorMessage = nil
+            coordinator.statusMessage = nil
+        }
+        .onDisappear {
+            coordinator.errorMessage = nil
+            coordinator.statusMessage = nil
+        }
         .accessibilityIdentifier("auth.sheet")
     }
 

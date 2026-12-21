@@ -20,6 +20,14 @@ struct RootView: View {
                 tabShell
             }
         }
+        .safeAreaInset(edge: .top) {
+            if accountSync.showSignedOutBanner {
+                SignedOutBanner(
+                    onSignIn: { accountSync.activeAuthSheet = .signIn },
+                    onDismiss: { accountSync.dismissSignedOutBanner() }
+                )
+            }
+        }
         .onOpenURL { url in
             Task {
                 if let section = await accountSync.handleDeepLink(url) {
@@ -54,14 +62,6 @@ struct RootView: View {
                 .accessibilityIdentifier(section.accessibilityIdentifier)
             }
         }
-        .safeAreaInset(edge: .top) {
-            if accountSync.showSignedOutBanner {
-                SignedOutBanner(
-                    onSignIn: { accountSync.activeAuthSheet = .signIn },
-                    onDismiss: { accountSync.dismissSignedOutBanner() }
-                )
-            }
-        }
     }
 
     private var splitShell: some View {
@@ -82,14 +82,6 @@ struct RootView: View {
             .id(activeSection)
         }
         .navigationSplitViewStyle(.balanced)
-        .safeAreaInset(edge: .top) {
-            if accountSync.showSignedOutBanner {
-                SignedOutBanner(
-                    onSignIn: { accountSync.activeAuthSheet = .signIn },
-                    onDismiss: { accountSync.dismissSignedOutBanner() }
-                )
-            }
-        }
     }
 
     @ViewBuilder
@@ -109,14 +101,15 @@ struct RootView: View {
 }
 
 #Preview {
-    let container = try! HabitoStore.makeContainer(
+    if let store = try? HabitoStore.makeContainer(
         appGroupID: AppEnvironment.defaultAppGroupID,
         inMemory: true
-    ).container
-    let environment = AppEnvironment()
-    RootView()
-        .modelContainer(container)
-        .environment(\.appEnvironment, environment)
-        .environment(AppearanceStore(defaults: .standard))
-        .environment(AccountSyncCoordinator(environment: environment, modelContainer: container))
+    ) {
+        let environment = AppEnvironment()
+        RootView()
+            .modelContainer(store.container)
+            .environment(\.appEnvironment, environment)
+            .environment(AppearanceStore(defaults: .standard))
+            .environment(AccountSyncCoordinator(environment: environment, modelContainer: store.container))
+    }
 }

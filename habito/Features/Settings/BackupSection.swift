@@ -34,12 +34,13 @@ struct BackupSection: View {
     @State private var isChoosingImportMode = false
     @State private var isConfirmingReplace = false
 
-    @State private var localErrorMessage: String?
+    private static let exportFailedMessage = "Could not export backup. Please try again."
+    private static let importReadFailedMessage = "Could not read the selected backup file."
+    private static let importNotFileMessage = "Selected item is not a valid backup file."
+    private static let importTooLargeMessage = "Backup file is too large to import (maximum 50 MB)."
+    private static let importFailedMessage = "Could not import backup. Please try again."
 
     private var displayedError: String? {
-        if let localErrorMessage, !localErrorMessage.isEmpty {
-            return localErrorMessage
-        }
         if let backupError = accountSync.backupErrorMessage, !backupError.isEmpty {
             return backupError
         }
@@ -76,7 +77,7 @@ struct BackupSection: View {
             .accessibilityIdentifier("settings.backup.export")
 
             Button {
-                localErrorMessage = nil
+                accountSync.backupErrorMessage = nil
                 isImporting = true
             } label: {
                 HStack(spacing: HabitoSpacing.sm) {
@@ -116,9 +117,10 @@ struct BackupSection: View {
             defaultFilename: exportFilename
         ) { result in
             if case .failure(let error) = result {
-                localErrorMessage = error.localizedDescription
+                guard (error as NSError).code != NSUserCancelledError else { return }
+                accountSync.backupErrorMessage = Self.exportFailedMessage
             } else {
-                localErrorMessage = nil
+                accountSync.backupErrorMessage = nil
             }
         }
         .fileImporter(
@@ -167,21 +169,25 @@ struct BackupSection: View {
     }
 
     private func prepareExport() {
-        localErrorMessage = nil
+        accountSync.backupErrorMessage = nil
         do {
             let data = try accountSync.exportArchiveData()
             exportDocument = HabitoBackupDocument(data: data)
             exportFilename = "habito-backup-\(DayKey.dayKey(for: Date()).rawValue).habito.json"
             isExporting = true
         } catch {
-            localErrorMessage = error.localizedDescription
+            if accountSync.backupErrorMessage == nil {
+                accountSync.backupErrorMessage = Self.exportFailedMessage
+            }
         }
     }
 
     private func handleImportFileResult(_ result: Result<URL, Error>) {
         switch result {
         case .failure(let error):
-            localErrorMessage = error.localizedDescription
+            if (error as NSError).code == NSUserCancelledError { return }
+            pendingImportData = nil
+            accountSync.backupErrorMessage = Self.importReadFailedMessage
         case .success(let url):
             let didAccess = url.startAccessingSecurityScopedResource()
             defer {
@@ -190,12 +196,29 @@ struct BackupSection: View {
                 }
             }
             do {
-                pendingImportData = try Data(contentsOf: url)
-                localErrorMessage = nil
+                let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                guard values.isRegularFile == true else {
+                    pendingImportData = nil
+                    accountSync.backupErrorMessage = Self.importNotFileMessage
+                    return
+                }
+                if let fileSize = values.fileSize, fileSize > ExportArchiveLimits.maxArchiveBytes {
+                    pendingImportData = nil
+                    accountSync.backupErrorMessage = Self.importTooLargeMessage
+                    return
+                }
+                let data = try Data(contentsOf: url)
+                guard data.count <= ExportArchiveLimits.maxArchiveBytes else {
+                    pendingImportData = nil
+                    accountSync.backupErrorMessage = Self.importTooLargeMessage
+                    return
+                }
+                pendingImportData = data
+                accountSync.backupErrorMessage = nil
                 isChoosingImportMode = true
             } catch {
                 pendingImportData = nil
-                localErrorMessage = error.localizedDescription
+                accountSync.backupErrorMessage = Self.importReadFailedMessage
             }
         }
     }
@@ -205,9 +228,11 @@ struct BackupSection: View {
         pendingImportData = nil
         do {
             _ = try accountSync.importArchive(data: data, mode: mode)
-            localErrorMessage = nil
+            accountSync.backupErrorMessage = nil
         } catch {
-            localErrorMessage = error.localizedDescription
+            if accountSync.backupErrorMessage == nil {
+                accountSync.backupErrorMessage = Self.importFailedMessage
+            }
         }
     }
 }

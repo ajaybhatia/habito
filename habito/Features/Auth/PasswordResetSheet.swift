@@ -120,6 +120,10 @@ struct PasswordResetSheet: View {
                 }
             }
         }
+        .onDisappear {
+            coordinator.errorMessage = nil
+            coordinator.statusMessage = nil
+        }
         .accessibilityIdentifier("auth.reset.sheet")
     }
 

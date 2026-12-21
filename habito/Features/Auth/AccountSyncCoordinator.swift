@@ -50,6 +50,7 @@ final class AccountSyncCoordinator {
     var activeAuthSheet: AuthSheetRoute?
     var statusMessage: String?
     var errorMessage: String?
+    var syncErrorMessage: String?
     var isBusy: Bool
     var lastBackupSummary: String?
     var backupErrorMessage: String?
@@ -62,8 +63,8 @@ final class AccountSyncCoordinator {
 
     private var pendingMergeSession: StoredSession?
     private var pendingMergeIsDifferentAccount: Bool = false
-    private var syncEngine: SyncEngine?
-    private var activeSyncEngineUserID: UUID?
+    private var pendingSignOutTask: (id: UInt64, task: Task<Void, Never>)?
+    private var nextSignOutTaskID: UInt64 = 0
 
     init(environment: AppEnvironment, modelContainer: ModelContainer) {
         self.environment = environment
@@ -97,17 +98,17 @@ final class AccountSyncCoordinator {
         let loadedSession = try? authService.loadStoredSession()
         self.session = loadedSession
         self.lastSyncedAt = cursorStore.lastSyncedAt
-        self.pendingCount = 0
         self.syncState = loadedSession == nil ? .signedOut : .idle
         self.showSignedOutBanner = loadedSession == nil && authService.isConfigured
         self.activeAuthSheet = nil
         self.statusMessage = nil
         self.errorMessage = nil
+        self.syncErrorMessage = nil
         self.isBusy = false
         self.lastBackupSummary = nil
         self.backupErrorMessage = nil
 
-        self.pendingCount = dirtyRecordCount()
+        self.pendingCount = Self.dirtyRecordCount(in: modelContainer.mainContext)
     }
 
     func signIn(email: String, password: String) async {
@@ -115,6 +116,8 @@ final class AccountSyncCoordinator {
         errorMessage = nil
         statusMessage = nil
         defer { isBusy = false }
+
+        await awaitPendingSignOut()
 
         do {
             let newSession = try await authService.signIn(email: email, password: password)
@@ -131,6 +134,8 @@ final class AccountSyncCoordinator {
         errorMessage = nil
         statusMessage = nil
         defer { isBusy = false }
+
+        await awaitPendingSignOut()
 
         do {
             let result = try await authService.signUp(email: email, password: password)
@@ -151,18 +156,14 @@ final class AccountSyncCoordinator {
         session = nil
         pendingMergeSession = nil
         pendingMergeIsDifferentAccount = false
-        syncEngine = nil
-        activeSyncEngineUserID = nil
         syncState = .signedOut
         showSignedOutBanner = isCloudConfigured
         activeAuthSheet = nil
         errorMessage = nil
         statusMessage = nil
+        syncErrorMessage = nil
 
-        let service = authService
-        Task {
-            await service.signOut()
-        }
+        startSignOutTask()
     }
 
     func requestPasswordReset(email: String) async {
@@ -170,6 +171,8 @@ final class AccountSyncCoordinator {
         errorMessage = nil
         statusMessage = nil
         defer { isBusy = false }
+
+        await awaitPendingSignOut()
 
         do {
             try await authService.resetPassword(email: email)
@@ -186,6 +189,8 @@ final class AccountSyncCoordinator {
         errorMessage = nil
         statusMessage = nil
         defer { isBusy = false }
+
+        await awaitPendingSignOut()
 
         do {
             try await authService.updatePassword(newPassword: newPassword)
@@ -204,6 +209,8 @@ final class AccountSyncCoordinator {
         statusMessage = nil
         defer { isBusy = false }
 
+        await awaitPendingSignOut()
+
         do {
             try await authService.deleteAccount()
             if eraseLocalData {
@@ -214,13 +221,12 @@ final class AccountSyncCoordinator {
             session = nil
             pendingMergeSession = nil
             pendingMergeIsDifferentAccount = false
-            syncEngine = nil
-            activeSyncEngineUserID = nil
             lastSyncedAt = cursorStore.lastSyncedAt
             pendingCount = dirtyRecordCount()
             syncState = .signedOut
             showSignedOutBanner = false
             activeAuthSheet = nil
+            syncErrorMessage = nil
             statusMessage = "Account deleted."
         } catch let authError as AuthError {
             errorMessage = authError.errorDescription
@@ -232,14 +238,20 @@ final class AccountSyncCoordinator {
     }
 
     func syncNow() async {
+        await awaitPendingSignOut()
+
         guard isCloudConfigured else {
             syncState = .signedOut
+            syncErrorMessage = nil
             return
         }
         guard var currentSession = session else {
             syncState = .signedOut
+            syncErrorMessage = nil
             return
         }
+
+        syncErrorMessage = nil
 
         if currentSession.isExpired(at: Date()) {
             do {
@@ -248,15 +260,19 @@ final class AccountSyncCoordinator {
             } catch let authError as AuthError {
                 if authError == .sessionExpired {
                     syncState = .pausedUnauthorized
-                    errorMessage = authError.errorDescription
+                    syncErrorMessage = authError.errorDescription
                 } else if authError == .networkUnavailable {
                     syncState = .offline
                 } else {
-                    syncState = .error(authError.errorDescription ?? AuthError.unknown.errorDescription!)
+                    let message = authError.errorDescription ?? AuthError.unknown.errorDescription ?? "Sync failed."
+                    syncState = .error(message)
+                    syncErrorMessage = message
                 }
                 return
             } catch {
-                syncState = .error(AuthError.unknown.errorDescription ?? "Sync failed.")
+                let message = AuthError.unknown.errorDescription ?? "Sync failed."
+                syncState = .error(message)
+                syncErrorMessage = message
                 return
             }
         }
@@ -264,27 +280,9 @@ final class AccountSyncCoordinator {
         syncState = .syncing
         pendingCount = dirtyRecordCount()
 
-        if let syncEngine, activeSyncEngineUserID == UUID(uuidString: currentSession.userID) {
-            await syncEngine.resumeAfterReauth()
-            _ = await syncEngine.syncNow()
-            let status = await syncEngine.status
-            switch status {
-            case .idle:
-                syncState = .idle
-                lastSyncedAt = cursorStore.lastSyncedAt
-            case .syncing:
-                syncState = .syncing
-            case .pausedUnauthorized:
-                syncState = .pausedUnauthorized
-                errorMessage = AuthError.sessionExpired.errorDescription
-            case .failed(let reason):
-                syncState = mapSyncFailure(reason)
-            }
-        } else {
-            // No remote SyncTransport is wired yet; keep local state consistent.
-            syncState = .idle
-            lastSyncedAt = cursorStore.lastSyncedAt
-        }
+        // No remote SyncTransport is wired yet; keep local state consistent as a no-op.
+        syncState = .idle
+        lastSyncedAt = cursorStore.lastSyncedAt
 
         pendingCount = dirtyRecordCount()
     }
@@ -294,6 +292,9 @@ final class AccountSyncCoordinator {
 
         switch choice {
         case .cancel:
+            if let pending = pendingMergeSession, session == pending {
+                session = nil
+            }
             pendingMergeSession = nil
             pendingMergeIsDifferentAccount = false
             activeAuthSheet = nil
@@ -301,10 +302,7 @@ final class AccountSyncCoordinator {
                 syncState = .signedOut
                 showSignedOutBanner = isCloudConfigured
             }
-            let service = authService
-            Task {
-                await service.signOut()
-            }
+            startSignOutTask()
 
         case .merge:
             guard let pendingSession = pendingMergeSession else {
@@ -352,23 +350,24 @@ final class AccountSyncCoordinator {
             return .today
         }
 
+        await awaitPendingSignOut()
+
         do {
             let result = try await authService.handleDeepLink(url)
             switch result {
             case .emailConfirmed:
-                session = try? authService.loadStoredSession()
-                if let session {
-                    handleAuthenticatedSession(session)
+                if let confirmedSession = try? authService.loadStoredSession() {
+                    handleAuthenticatedSession(confirmedSession)
                 }
                 statusMessage = "Email confirmed."
                 return nil
             case .passwordResetReady(let resetSession):
-                session = resetSession
                 errorMessage = nil
                 statusMessage = nil
-                syncState = .idle
-                showSignedOutBanner = false
-                activeAuthSheet = .passwordReset
+                handleAuthenticatedSession(resetSession)
+                if pendingMergeSession == nil {
+                    activeAuthSheet = .passwordReset
+                }
                 return nil
             case .ignored:
                 return nil
@@ -463,10 +462,32 @@ final class AccountSyncCoordinator {
         completeSignIn(with: newSession)
     }
 
+    private func startSignOutTask() {
+        let previous = pendingSignOutTask?.task
+        let service = authService
+        nextSignOutTaskID &+= 1
+        let id = nextSignOutTaskID
+        let task = Task {
+            await previous?.value
+            await service.signOut()
+        }
+        pendingSignOutTask = (id: id, task: task)
+    }
+
+    private func awaitPendingSignOut() async {
+        while let current = pendingSignOutTask {
+            await current.task.value
+            if pendingSignOutTask?.id == current.id {
+                pendingSignOutTask = nil
+            }
+        }
+    }
+
     private func completeSignIn(with newSession: StoredSession) {
         pendingMergeSession = nil
         pendingMergeIsDifferentAccount = false
         session = newSession
+        cursorStore.lastAccountID = newSession.userID.lowercased()
         showSignedOutBanner = false
         activeAuthSheet = nil
         syncState = .idle
@@ -478,7 +499,10 @@ final class AccountSyncCoordinator {
     }
 
     private func dirtyRecordCount() -> Int {
-        let context = modelContainer.mainContext
+        Self.dirtyRecordCount(in: modelContainer.mainContext)
+    }
+
+    private static func dirtyRecordCount(in context: ModelContext) -> Int {
         let groups = (try? context.fetchCount(FetchDescriptor<HabitGroup>(predicate: #Predicate { $0.isDirty == true }))) ?? 0
         let habits = (try? context.fetchCount(FetchDescriptor<Habit>(predicate: #Predicate { $0.isDirty == true }))) ?? 0
         let steps = (try? context.fetchCount(FetchDescriptor<RoutineStep>(predicate: #Predicate { $0.isDirty == true }))) ?? 0
@@ -508,21 +532,6 @@ final class AccountSyncCoordinator {
 
         if context.hasChanges {
             try StoreHelpers.saveOrRollback(context)
-        }
-    }
-
-    private func mapSyncFailure(_ reason: SyncFailureReason) -> SyncState {
-        switch reason {
-        case .networkUnavailable:
-            .offline
-        case .serverError(let statusCode):
-            .error("Server error (\(statusCode)). Please try again later.")
-        case .invalidResponse:
-            .error("Received an unexpected response from sync.")
-        case .persistenceFailed:
-            .error("Could not save synced changes locally.")
-        case .unknown:
-            .error("Sync failed. Please try again.")
         }
     }
 }

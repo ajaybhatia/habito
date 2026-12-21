@@ -61,7 +61,7 @@ struct SyncSection: View {
     }
 
     private var syncErrorText: String? {
-        if let message = accountSync.errorMessage, !message.isEmpty {
+        if let message = accountSync.syncErrorMessage, !message.isEmpty {
             return message
         }
         switch accountSync.syncState {
@@ -120,57 +120,17 @@ struct SyncSection: View {
         .animation(reduceMotion ? nil : .default, value: accountSync.syncState)
     }
 
-    @ViewBuilder
     private var statusRow: some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: HabitoSpacing.xs) {
-                Text("Status")
-                    .font(.subheadline)
-                    .foregroundStyle(Color(.habitoTextSecondary))
-                HabitoBadge(text: statusBadgeTitle, tint: statusBadgeTint)
-            }
-            .frame(maxWidth: .infinity, minHeight: HabitoMetrics.minTapTarget, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("settings.sync.status")
-        } else {
-            HStack(spacing: HabitoSpacing.sm) {
-                Text("Status")
-                    .foregroundStyle(Color(.habitoTextPrimary))
-                Spacer(minLength: HabitoSpacing.sm)
-                HabitoBadge(text: statusBadgeTitle, tint: statusBadgeTint)
-            }
-            .frame(minHeight: HabitoMetrics.minTapTarget)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("settings.sync.status")
+        labeledRow(title: "Status", identifier: "settings.sync.status") {
+            HabitoBadge(text: statusBadgeTitle, tint: statusBadgeTint)
         }
     }
 
-    @ViewBuilder
     private var lastSyncedRow: some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: HabitoSpacing.xs) {
-                Text("Last Synced")
-                    .font(.subheadline)
-                    .foregroundStyle(Color(.habitoTextSecondary))
-                lastSyncedValueText
-                    .font(.body)
-                    .foregroundStyle(Color(.habitoTextPrimary))
-            }
-            .frame(maxWidth: .infinity, minHeight: HabitoMetrics.minTapTarget, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("settings.sync.lastSynced")
-        } else {
-            HStack(spacing: HabitoSpacing.sm) {
-                Text("Last Synced")
-                    .foregroundStyle(Color(.habitoTextPrimary))
-                Spacer(minLength: HabitoSpacing.sm)
-                lastSyncedValueText
-                    .foregroundStyle(Color(.habitoTextSecondary))
-                    .multilineTextAlignment(.trailing)
-            }
-            .frame(minHeight: HabitoMetrics.minTapTarget)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("settings.sync.lastSynced")
+        labeledRow(title: "Last Synced", identifier: "settings.sync.lastSynced") {
+            lastSyncedValueText
+                .foregroundStyle(dynamicTypeSize.isAccessibilitySize ? Color(.habitoTextPrimary) : Color(.habitoTextSecondary))
+                .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
         }
     }
 
@@ -183,32 +143,41 @@ struct SyncSection: View {
         }
     }
 
-    @ViewBuilder
     private var pendingRow: some View {
+        labeledRow(title: "Pending Changes", identifier: "settings.sync.pendingCount") {
+            Text("\(accountSync.pendingCount)")
+                .foregroundStyle(dynamicTypeSize.isAccessibilitySize ? Color(.habitoTextPrimary) : Color(.habitoTextSecondary))
+                .monospacedDigit()
+        }
+    }
+
+    @ViewBuilder
+    private func labeledRow<Value: View>(
+        title: String,
+        identifier: String,
+        @ViewBuilder value: () -> Value
+    ) -> some View {
         if dynamicTypeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: HabitoSpacing.xs) {
-                Text("Pending Changes")
+                Text(title)
                     .font(.subheadline)
                     .foregroundStyle(Color(.habitoTextSecondary))
-                Text("\(accountSync.pendingCount)")
+                value()
                     .font(.body)
-                    .foregroundStyle(Color(.habitoTextPrimary))
             }
             .frame(maxWidth: .infinity, minHeight: HabitoMetrics.minTapTarget, alignment: .leading)
             .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("settings.sync.pendingCount")
+            .accessibilityIdentifier(identifier)
         } else {
             HStack(spacing: HabitoSpacing.sm) {
-                Text("Pending Changes")
+                Text(title)
                     .foregroundStyle(Color(.habitoTextPrimary))
                 Spacer(minLength: HabitoSpacing.sm)
-                Text("\(accountSync.pendingCount)")
-                    .foregroundStyle(Color(.habitoTextSecondary))
-                    .monospacedDigit()
+                value()
             }
             .frame(minHeight: HabitoMetrics.minTapTarget)
             .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("settings.sync.pendingCount")
+            .accessibilityIdentifier(identifier)
         }
     }
 }
