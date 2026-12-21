@@ -20,6 +20,12 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            AccountSection()
+
+            SyncSection()
+
+            BackupSection()
+
             Section("Appearance") {
                 ForEach(AppAppearance.allCases) { option in
                     let isSelected = appearanceStore.appearance == option

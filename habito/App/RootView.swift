@@ -1,7 +1,9 @@
+import SwiftData
 import SwiftUI
 
 struct RootView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(AccountSyncCoordinator.self) private var accountSync
     @State private var selectedSection: AppSection? = .today
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
@@ -10,10 +12,32 @@ struct RootView: View {
     }
 
     var body: some View {
-        if horizontalSizeClass == .regular {
-            splitShell
-        } else {
-            tabShell
+        @Bindable var accountSync = accountSync
+        Group {
+            if horizontalSizeClass == .regular {
+                splitShell
+            } else {
+                tabShell
+            }
+        }
+        .onOpenURL { url in
+            Task {
+                if let section = await accountSync.handleDeepLink(url) {
+                    selectedSection = section
+                }
+            }
+        }
+        .sheet(item: $accountSync.activeAuthSheet) { sheet in
+            switch sheet {
+            case .signIn:
+                AuthSheet()
+            case .resetRequest:
+                PasswordResetSheet(mode: .request)
+            case .passwordReset:
+                PasswordResetSheet(mode: .update)
+            case .merge(let prompt):
+                SignInMergeSheet(prompt: prompt)
+            }
         }
     }
 
@@ -28,6 +52,14 @@ struct RootView: View {
                     Label(section.title, systemImage: section.systemImage)
                 }
                 .accessibilityIdentifier(section.accessibilityIdentifier)
+            }
+        }
+        .safeAreaInset(edge: .top) {
+            if accountSync.showSignedOutBanner {
+                SignedOutBanner(
+                    onSignIn: { accountSync.activeAuthSheet = .signIn },
+                    onDismiss: { accountSync.dismissSignedOutBanner() }
+                )
             }
         }
     }
@@ -50,6 +82,14 @@ struct RootView: View {
             .id(activeSection)
         }
         .navigationSplitViewStyle(.balanced)
+        .safeAreaInset(edge: .top) {
+            if accountSync.showSignedOutBanner {
+                SignedOutBanner(
+                    onSignIn: { accountSync.activeAuthSheet = .signIn },
+                    onDismiss: { accountSync.dismissSignedOutBanner() }
+                )
+            }
+        }
     }
 
     @ViewBuilder
@@ -69,6 +109,14 @@ struct RootView: View {
 }
 
 #Preview {
+    let container = try! HabitoStore.makeContainer(
+        appGroupID: AppEnvironment.defaultAppGroupID,
+        inMemory: true
+    ).container
+    let environment = AppEnvironment()
     RootView()
+        .modelContainer(container)
+        .environment(\.appEnvironment, environment)
         .environment(AppearanceStore(defaults: .standard))
+        .environment(AccountSyncCoordinator(environment: environment, modelContainer: container))
 }
