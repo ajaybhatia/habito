@@ -443,6 +443,7 @@ nonisolated final class JourneysTests: XCTestCase {
         XCTAssertTrue(JourneyHelpers.element("insights.detail.legend", in: app).exists)
         XCTAssertEqual(JourneyHelpers.elements(withPrefix: "insights.grid.", in: app).count, 30)
         JourneyHelpers.attachScreenshot(of: app, named: "j4-insights-detail", to: self)
+        JourneyHelpers.goBack(in: app)
 
         // Edit schedule to times-per-week in Habits, then confirm Insights re-evaluates.
         JourneyHelpers.openSection("Today", in: app)
@@ -516,7 +517,7 @@ nonisolated final class JourneysTests: XCTestCase {
         JourneyHelpers.scrollTo(deleteButton, in: editorList)
         deleteButton.tap()
 
-        let confirmDelete = JourneyHelpers.element("habits.editor.confirmDelete", in: app)
+        let confirmDelete = app.buttons["habits.editor.confirmDelete"].firstMatch
         XCTAssertTrue(confirmDelete.waitForExistence(timeout: 3))
         confirmDelete.tap()
 
