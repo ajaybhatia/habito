@@ -6,6 +6,7 @@ nonisolated final class IFCTFoodSearchIndex: Sendable {
     private struct IndexedFood: Sendable {
         let food: IFCTFood
         let nameFolded: String
+        let nameLength: Int
         let nameWords: [String]
         let localNamesFolded: [String]
         let scientificFolded: String?
@@ -27,6 +28,7 @@ nonisolated final class IFCTFoodSearchIndex: Sendable {
             return IndexedFood(
                 food: food,
                 nameFolded: nameFolded,
+                nameLength: nameFolded.count,
                 nameWords: nameWords,
                 localNamesFolded: localFolded,
                 scientificFolded: scientificFolded,
@@ -53,7 +55,7 @@ nonisolated final class IFCTFoodSearchIndex: Sendable {
             guard let rank = Self.rank(entry: entry, query: normalizedQuery) else {
                 continue
             }
-            scored.append((rank: rank, nameLength: entry.nameFolded.count, food: entry.food))
+            scored.append((rank: rank, nameLength: entry.nameLength, food: entry.food))
         }
 
         scored.sort { lhs, rhs in
@@ -135,8 +137,8 @@ nonisolated final class IFCTFoodRepository: Sendable {
     convenience init(foodsData: Data, measuresData: Data? = nil) throws {
         let decoder = JSONDecoder()
         let foodsEnvelope = try decoder.decode(IFCTFoodsEnvelope.self, from: foodsData)
-        let measuresEnvelope = try measuresData.map {
-            try decoder.decode(IFCTMeasuresEnvelope.self, from: $0)
+        let measuresEnvelope = measuresData.flatMap {
+            try? decoder.decode(IFCTMeasuresEnvelope.self, from: $0)
         }
         self.init(
             foods: foodsEnvelope.foods,

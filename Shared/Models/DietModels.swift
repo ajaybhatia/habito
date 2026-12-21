@@ -196,7 +196,7 @@ final class CustomFood: SyncRecord {
     }
 
     func nutrition(forGrams grams: Double) -> NutritionTotals {
-        guard servingGrams > 0 else { return .zero }
+        guard grams.isFinite, grams > 0, servingGrams.isFinite, servingGrams > 0 else { return .zero }
         return nutritionPerServing.scaled(by: grams / servingGrams)
     }
 
@@ -391,7 +391,7 @@ nonisolated struct CustomFoodSnapshot: Sendable, Equatable, Identifiable {
     }
 
     func nutrition(forGrams grams: Double) -> NutritionTotals {
-        guard servingGrams > 0 else { return .zero }
+        guard grams.isFinite, grams > 0, servingGrams.isFinite, servingGrams > 0 else { return .zero }
         return nutritionPerServing.scaled(by: grams / servingGrams)
     }
 }
@@ -519,8 +519,10 @@ nonisolated enum DietValidationError: Error, Sendable, Equatable, LocalizedError
     case invalidServingGrams
     case invalidNutritionValue
     case quantityTextEmpty
+    case sourceRefTooLong
     case invalidGrams
     case invalidGoalTarget
+    case invalidCharacters
 
     var errorDescription: String? {
         switch self {
@@ -535,15 +537,19 @@ nonisolated enum DietValidationError: Error, Sendable, Equatable, LocalizedError
         case .servingNameTooLong:
             "Serving name must be 40 characters or fewer."
         case .invalidServingGrams:
-            "Serving weight must be greater than zero."
+            "Serving weight must be a finite number greater than zero and at most 25,000 g."
         case .invalidNutritionValue:
-            "Nutrition values must be finite numbers zero or greater."
+            "Nutrition values must be finite numbers between 0 and 100,000."
         case .quantityTextEmpty:
             "Quantity label cannot be empty."
+        case .sourceRefTooLong:
+            "Source reference must be 128 characters or fewer."
         case .invalidGrams:
-            "Weight in grams must be greater than zero."
+            "Weight in grams must be a finite number greater than zero and at most 25,000 g."
         case .invalidGoalTarget:
-            "Goal targets must be finite numbers greater than zero."
+            "Goal targets must be finite numbers greater than zero and at most 100,000."
+        case .invalidCharacters:
+            "Text contains unsupported control characters."
         }
     }
 }
@@ -553,23 +559,30 @@ nonisolated enum DietValidator {
     static let brandMaxLength = 80
     static let servingNameMaxLength = 40
     static let quantityTextMaxLength = 60
+    static let sourceRefMaxLength = 128
     static let maxGrams: Double = 25_000
     static let maxNutritionValue: Double = 100_000
 
     static func validateCustomFood(_ draft: CustomFoodDraft) throws -> CustomFoodDraft {
-        let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { throw DietValidationError.foodNameEmpty }
-        guard name.count <= foodNameMaxLength else { throw DietValidationError.foodNameTooLong }
+        let name = try validateText(
+            draft.name,
+            maxLength: foodNameMaxLength,
+            emptyError: .foodNameEmpty,
+            tooLongError: .foodNameTooLong
+        )
 
-        let trimmedBrand = draft.brand?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let brand: String? = (trimmedBrand?.isEmpty ?? true) ? nil : trimmedBrand
-        if let brand, brand.count > brandMaxLength {
-            throw DietValidationError.brandTooLong
-        }
+        let brand = try validateOptionalText(
+            draft.brand,
+            maxLength: brandMaxLength,
+            tooLongError: .brandTooLong
+        )
 
-        let servingName = draft.servingName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !servingName.isEmpty else { throw DietValidationError.servingNameEmpty }
-        guard servingName.count <= servingNameMaxLength else { throw DietValidationError.servingNameTooLong }
+        let servingName = try validateText(
+            draft.servingName,
+            maxLength: servingNameMaxLength,
+            emptyError: .servingNameEmpty,
+            tooLongError: .servingNameTooLong
+        )
 
         guard draft.servingGrams.isFinite, draft.servingGrams > 0, draft.servingGrams <= maxGrams else {
             throw DietValidationError.invalidServingGrams
@@ -593,13 +606,26 @@ nonisolated enum DietValidator {
     }
 
     static func validateFoodEntry(_ draft: FoodEntryDraft) throws -> FoodEntryDraft {
-        let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { throw DietValidationError.foodNameEmpty }
-        guard name.count <= foodNameMaxLength else { throw DietValidationError.foodNameTooLong }
+        let name = try validateText(
+            draft.name,
+            maxLength: foodNameMaxLength,
+            emptyError: .foodNameEmpty,
+            tooLongError: .foodNameTooLong
+        )
 
-        let quantityText = draft.quantityText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !quantityText.isEmpty else { throw DietValidationError.quantityTextEmpty }
-        let clampedText = String(quantityText.prefix(quantityTextMaxLength))
+        let sourceRef = try validateOptionalText(
+            draft.sourceRef,
+            maxLength: sourceRefMaxLength,
+            tooLongError: .sourceRefTooLong
+        )
+
+        let trimmedQuantity = draft.quantityText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedQuantity.isEmpty else { throw DietValidationError.quantityTextEmpty }
+        try validateScalars(trimmedQuantity)
+        let clampedText = String(trimmedQuantity.prefix(quantityTextMaxLength))
+        guard clampedText.utf8.count <= quantityTextMaxLength * ValidationLimits.maxBytesPerGrapheme else {
+            throw DietValidationError.invalidCharacters
+        }
 
         guard draft.grams.isFinite, draft.grams > 0, draft.grams <= maxGrams else {
             throw DietValidationError.invalidGrams
@@ -614,7 +640,7 @@ nonisolated enum DietValidator {
             meal: draft.meal,
             name: name,
             source: draft.source,
-            sourceRef: draft.sourceRef,
+            sourceRef: sourceRef,
             grams: draft.grams,
             quantityText: clampedText,
             nutrition: draft.nutrition
@@ -631,5 +657,49 @@ nonisolated enum DietValidator {
             }
         }
         return draft
+    }
+
+    private static func validateText(
+        _ raw: String,
+        maxLength: Int,
+        emptyError: DietValidationError,
+        tooLongError: DietValidationError
+    ) throws -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw emptyError }
+        let maxBytes = maxLength * ValidationLimits.maxBytesPerGrapheme
+        guard trimmed.utf8.count <= maxBytes, trimmed.count <= maxLength else {
+            throw tooLongError
+        }
+        try validateScalars(trimmed)
+        return trimmed
+    }
+
+    private static func validateOptionalText(
+        _ raw: String?,
+        maxLength: Int,
+        tooLongError: DietValidationError
+    ) throws -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let maxBytes = maxLength * ValidationLimits.maxBytesPerGrapheme
+        guard trimmed.utf8.count <= maxBytes, trimmed.count <= maxLength else {
+            throw tooLongError
+        }
+        try validateScalars(trimmed)
+        return trimmed
+    }
+
+    private static func validateScalars(_ text: String) throws {
+        for scalar in text.unicodeScalars {
+            let value = scalar.value
+            let isControl = value <= 0x1F || (0x7F...0x9F).contains(value)
+            let isBOM = value == 0xFEFF
+            let isBidiOverrideOrIsolate = (0x202A...0x202E).contains(value) || (0x2066...0x2069).contains(value)
+            if isControl || isBOM || isBidiOverrideOrIsolate {
+                throw DietValidationError.invalidCharacters
+            }
+        }
     }
 }

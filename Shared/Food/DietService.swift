@@ -35,8 +35,11 @@ final class DietService {
         let all = try activeCustomFoods()
         guard !foldedQuery.isEmpty else { return all }
         return all.filter { food in
-            IFCTFoodSearchIndex.fold(food.name).contains(foldedQuery)
-                || IFCTFoodSearchIndex.fold(food.brand ?? "").contains(foldedQuery)
+            if IFCTFoodSearchIndex.fold(food.name).contains(foldedQuery) {
+                return true
+            }
+            guard let brand = food.brand else { return false }
+            return IFCTFoodSearchIndex.fold(brand).contains(foldedQuery)
         }
     }
 
@@ -135,6 +138,9 @@ final class DietService {
         quantityText: String? = nil,
         on dayKey: DayKey
     ) throws -> FoodEntry {
+        guard grams.isFinite, grams > 0, grams <= DietValidator.maxGrams else {
+            throw DietValidationError.invalidGrams
+        }
         let nutrition = customFood.nutrition(forGrams: grams)
         let label = quantityText ?? "\(Int(grams.rounded())) g"
         return try logFood(

@@ -87,6 +87,9 @@ nonisolated struct IFCTMeasureOption: Equatable, Hashable, Sendable, Identifiabl
 nonisolated struct IFCTDatasetMeta: Codable, Equatable, Sendable {
     let source: String?
     let dataset: String?
+    let attribution: String?
+    let columnsDataset: String?
+    let note: String?
     let license: String?
     let sha256: String?
     let count: Int?

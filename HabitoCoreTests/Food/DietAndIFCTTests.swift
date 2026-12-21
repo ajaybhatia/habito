@@ -102,12 +102,19 @@ struct DietAndIFCTTests {
 
         let clock = ContinuousClock()
         for query in queries {
+            // Warm up once so simulator/Debug startup noise is not attributed to query cost.
+            _ = repo.search(query)
             var results: [IFCTFood] = []
-            let elapsed = clock.measure {
-                results = repo.search(query)
+            var timings: [Duration] = []
+            for _ in 0..<5 {
+                let elapsed = clock.measure {
+                    results = repo.search(query)
+                }
+                timings.append(elapsed)
             }
             #expect(!results.isEmpty, "Expected results for query '\(query)'")
-            #expect(elapsed < .milliseconds(100), "Query '\(query)' took \(elapsed), exceeding 100ms budget")
+            let best = timings.min()!
+            #expect(best < .milliseconds(100), "Query '\(query)' best-of-5 took \(best), exceeding 100ms budget")
         }
     }
 
@@ -511,11 +518,16 @@ struct DietAndIFCTTests {
         let validErrors: [DietValidationError] = [
             .foodNameEmpty, .foodNameTooLong, .brandTooLong, .servingNameEmpty,
             .servingNameTooLong, .invalidServingGrams, .invalidNutritionValue,
-            .quantityTextEmpty, .invalidGrams, .invalidGoalTarget,
+            .quantityTextEmpty, .sourceRefTooLong, .invalidGrams, .invalidGoalTarget,
+            .invalidCharacters,
         ]
         for error in validErrors {
             #expect(!error.localizedDescription.isEmpty)
         }
+        #expect(DietValidationError.invalidServingGrams.localizedDescription.contains("25,000"))
+        #expect(DietValidationError.invalidGrams.localizedDescription.contains("25,000"))
+        #expect(DietValidationError.invalidNutritionValue.localizedDescription.contains("100,000"))
+        #expect(DietValidationError.invalidGoalTarget.localizedDescription.contains("100,000"))
     }
 
     @Test func foodEntryValidationRejectsNonFiniteAndOutOfRangeValuesWithoutWriting() throws {
@@ -1136,5 +1148,201 @@ struct DietAndIFCTTests {
             #expect(goal.fat == 60)
             #expect(goal.deletedAt == nil)
         }
+    }
+
+    // MARK: - Fix cycle 1 hardening tests
+
+    @Test func logCustomFoodRejectsInvalidGramsWithoutTrapping() throws {
+        let container = try makeInMemoryContainer()
+        let t1 = Date(timeIntervalSince1970: 1_797_700_000)
+        let cal = DayKey.isoCalendar(timeZone: utc)
+        let today = DayKey.dayKey(for: t1, calendar: cal)
+        let service = DietService(
+            context: container.mainContext,
+            clock: TestClock(t1),
+            deviceID: "dev-1",
+            calendarProvider: { cal }
+        )
+
+        let food = try service.createCustomFood(
+            CustomFoodDraft(name: "Oats", servingName: "1 bowl", servingGrams: 50, kcal: 190, protein: 7, carbs: 33, fat: 3)
+        )
+
+        let invalidGrams: [Double] = [.nan, .infinity, -.infinity, 1e25, 0, -10, 25_001]
+        for grams in invalidGrams {
+            #expect(throws: DietValidationError.invalidGrams) {
+                try service.logCustomFood(food, meal: .breakfast, grams: grams, quantityText: nil, on: today)
+            }
+        }
+        #expect(try service.entries(on: today).isEmpty)
+    }
+
+    @Test func sourceRefValidationTrimsEnforcesBoundsAndRejectsControlCharacters() throws {
+        let valid128 = String(repeating: "a", count: 128)
+        let validated = try DietValidator.validateFoodEntry(
+            FoodEntryDraft(
+                meal: .lunch,
+                name: "Dal",
+                source: .off,
+                sourceRef: "  \(valid128)  ",
+                grams: 100,
+                quantityText: "100 g",
+                nutrition: NutritionTotals(kcal: 100, protein: 5, carbs: 10, fat: 2)
+            )
+        )
+        #expect(validated.sourceRef == valid128)
+
+        let emptyRef = try DietValidator.validateFoodEntry(
+            FoodEntryDraft(
+                meal: .lunch,
+                name: "Dal",
+                source: .custom,
+                sourceRef: "  \t\n  ",
+                grams: 100,
+                quantityText: "100 g",
+                nutrition: NutritionTotals(kcal: 100, protein: 5, carbs: 10, fat: 2)
+            )
+        )
+        #expect(emptyRef.sourceRef == nil)
+
+        #expect(throws: DietValidationError.sourceRefTooLong) {
+            try DietValidator.validateFoodEntry(
+                FoodEntryDraft(
+                    meal: .lunch,
+                    name: "Dal",
+                    source: .off,
+                    sourceRef: String(repeating: "a", count: 129),
+                    grams: 100,
+                    quantityText: "100 g",
+                    nutrition: NutritionTotals(kcal: 100, protein: 5, carbs: 10, fat: 2)
+                )
+            )
+        }
+
+        let badRefs = ["abc\u{0000}def", "abc\u{0007}def", "abc\u{007F}def", "abc\u{FEFF}def", "abc\u{202E}def"]
+        for bad in badRefs {
+            #expect(throws: DietValidationError.invalidCharacters) {
+                try DietValidator.validateFoodEntry(
+                    FoodEntryDraft(
+                        meal: .lunch,
+                        name: "Dal",
+                        source: .off,
+                        sourceRef: bad,
+                        grams: 100,
+                        quantityText: "100 g",
+                        nutrition: NutritionTotals(kcal: 100, protein: 5, carbs: 10, fat: 2)
+                    )
+                )
+            }
+        }
+    }
+
+    @Test func dietValidatorRejectsControlCharactersInTextFields() throws {
+        let payloads = ["a\u{0000}b", "a\u{001F}b", "a\u{007F}b", "a\u{009F}b", "a\u{FEFF}b", "a\u{202E}b"]
+        for bad in payloads {
+            #expect(throws: DietValidationError.invalidCharacters) {
+                try DietValidator.validateCustomFood(
+                    CustomFoodDraft(name: bad, servingName: "1 cup", servingGrams: 100, kcal: 100, protein: 1, carbs: 1, fat: 1)
+                )
+            }
+            #expect(throws: DietValidationError.invalidCharacters) {
+                try DietValidator.validateCustomFood(
+                    CustomFoodDraft(name: "Dal", brand: bad, servingName: "1 cup", servingGrams: 100, kcal: 100, protein: 1, carbs: 1, fat: 1)
+                )
+            }
+            #expect(throws: DietValidationError.invalidCharacters) {
+                try DietValidator.validateCustomFood(
+                    CustomFoodDraft(name: "Dal", servingName: bad, servingGrams: 100, kcal: 100, protein: 1, carbs: 1, fat: 1)
+                )
+            }
+            #expect(throws: DietValidationError.invalidCharacters) {
+                try DietValidator.validateFoodEntry(entryDraft(name: bad))
+            }
+            #expect(throws: DietValidationError.invalidCharacters) {
+                try DietValidator.validateFoodEntry(entryDraft(quantityText: bad))
+            }
+        }
+    }
+
+    @Test func customFoodAndSnapshotNutritionReturnZeroForInvalidInputs() {
+        let now = Date(timeIntervalSince1970: 1_797_700_000)
+        let food = CustomFood(
+            name: "Paneer",
+            servingName: "100 g",
+            servingGrams: 100,
+            kcal: 265,
+            protein: 18,
+            carbs: 3,
+            fat: 20,
+            updatedAt: now,
+            modifiedByDeviceID: "dev-1"
+        )
+        let snapshot = food.snapshot
+
+        let badGrams: [Double] = [.nan, .infinity, -.infinity, 0, -50]
+        for grams in badGrams {
+            #expect(food.nutrition(forGrams: grams) == .zero)
+            #expect(snapshot.nutrition(forGrams: grams) == .zero)
+        }
+
+        let badServingValues: [Double] = [.nan, .infinity, -.infinity, 0, -100]
+        for serving in badServingValues {
+            let badFood = CustomFood(
+                name: "Bad",
+                servingName: "1 unit",
+                servingGrams: serving,
+                kcal: 100,
+                protein: 1,
+                carbs: 1,
+                fat: 1,
+                updatedAt: now,
+                modifiedByDeviceID: "dev-1"
+            )
+            #expect(badFood.nutrition(forGrams: 50) == .zero)
+            #expect(badFood.snapshot.nutrition(forGrams: 50) == .zero)
+        }
+    }
+
+    @Test func corruptMeasuresJSONFallsBackToEmptyWithoutDroppingFoods() throws {
+        let foodsJSON = """
+        {
+          "meta": {
+            "source": "ICMR-NIN IFCT 2017",
+            "attribution": "ICMR-NIN",
+            "columnsDataset": "@ifct2017/columns",
+            "note": "Seed dataset",
+            "count": 1
+          },
+          "foods": [
+            {
+              "code": "X001",
+              "name": "Idli, Steamed",
+              "scientificName": null,
+              "localNames": ["Iddali"],
+              "group": "Cereals",
+              "tags": ["breakfast"],
+              "per100g": {
+                "energyKcal": 146,
+                "proteinG": 4.9,
+                "carbsG": 29.1,
+                "fatG": 0.4,
+                "fibreG": 2.1
+              }
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+        let corruptMeasures = "{ not valid json".data(using: .utf8)!
+
+        let repo = try IFCTFoodRepository(foodsData: foodsJSON, measuresData: corruptMeasures)
+        #expect(repo.foods.count == 1)
+        #expect(repo.food(code: "X001")?.name == "Idli, Steamed")
+        #expect(repo.meta?.attribution == "ICMR-NIN")
+        #expect(repo.meta?.columnsDataset == "@ifct2017/columns")
+        #expect(repo.meta?.note == "Seed dataset")
+        #expect(repo.measuresMeta == nil)
+        let options = repo.measureOptions(for: "X001")
+        #expect(options.count == 4)
+        #expect(options.allSatisfy { $0.isPreset })
     }
 }
