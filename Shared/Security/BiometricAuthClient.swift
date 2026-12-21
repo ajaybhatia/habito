@@ -70,7 +70,7 @@ nonisolated final class LocalAuthenticationClient: BiometricAuthProtocol, Sendab
     }
 
     private static func sanitizedUnavailableReason(for error: NSError?) -> String {
-        guard let error, let code = LAError.Code(rawValue: error.code) else {
+        guard let error, error.domain == LAErrorDomain, let code = LAError.Code(rawValue: error.code) else {
             return genericUnavailableMessage
         }
         switch code {

@@ -11,6 +11,8 @@ final class AppLockController {
 
     private let settings: PrivacySettingsStore
     private let authClient: any BiometricAuthProtocol
+    private var lockEpoch = 0
+    private var isAuthenticating = false
 
     private(set) var isLockEnabled: Bool
     var isContentPrivacyEnabled: Bool {
@@ -72,6 +74,7 @@ final class AppLockController {
         case .inactive:
             showAppSwitcherCover = isLockEnabled
         case .background:
+            lockEpoch += 1
             showAppSwitcherCover = isLockEnabled
             isLocked = isLockEnabled
         @unknown default:
@@ -85,8 +88,20 @@ final class AppLockController {
             lastAuthError = nil
             return true
         }
+        guard !isAuthenticating else {
+            return false
+        }
 
-        switch await authClient.authenticate(reason: Self.unlockReason) {
+        isAuthenticating = true
+        defer { isAuthenticating = false }
+        let epoch = lockEpoch
+
+        let result = await authClient.authenticate(reason: Self.unlockReason)
+        guard epoch == lockEpoch else {
+            return false
+        }
+
+        switch result {
         case .authenticated:
             isLocked = false
             showAppSwitcherCover = false
@@ -113,6 +128,9 @@ final class AppLockController {
         if isLockEnabled {
             return true
         }
+        guard !isAuthenticating else {
+            return false
+        }
 
         refreshAvailability()
         guard biometryAvailable else {
@@ -120,7 +138,16 @@ final class AppLockController {
             return false
         }
 
-        switch await authClient.authenticate(reason: Self.enableReason) {
+        isAuthenticating = true
+        defer { isAuthenticating = false }
+        let epoch = lockEpoch
+
+        let result = await authClient.authenticate(reason: Self.enableReason)
+        guard epoch == lockEpoch else {
+            return false
+        }
+
+        switch result {
         case .authenticated:
             settings.isAppLockEnabled = true
             isLockEnabled = true
@@ -144,8 +171,20 @@ final class AppLockController {
         if !isLockEnabled {
             return true
         }
+        guard !isAuthenticating else {
+            return false
+        }
 
-        switch await authClient.authenticate(reason: Self.disableReason) {
+        isAuthenticating = true
+        defer { isAuthenticating = false }
+        let epoch = lockEpoch
+
+        let result = await authClient.authenticate(reason: Self.disableReason)
+        guard epoch == lockEpoch else {
+            return false
+        }
+
+        switch result {
         case .authenticated:
             settings.isAppLockEnabled = false
             isLockEnabled = false

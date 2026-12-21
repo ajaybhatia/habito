@@ -30,6 +30,54 @@ private final class MockBiometricAuthClient: BiometricAuthProtocol, @unchecked S
     }
 }
 
+private final class SuspendingBiometricAuthClient: BiometricAuthProtocol, @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<BiometricAuthResult, Never>?
+    private var startedContinuation: CheckedContinuation<Void, Never>?
+    private(set) var authenticateCallCount = 0
+
+    func availability() -> BiometricAvailability {
+        .available
+    }
+
+    func waitUntilStarted() async {
+        await withCheckedContinuation { cont in
+            let alreadyStarted = lock.withLock {
+                if authenticateCallCount > 0 {
+                    return true
+                }
+                startedContinuation = cont
+                return false
+            }
+            if alreadyStarted {
+                cont.resume()
+            }
+        }
+    }
+
+    func authenticate(reason: String) async -> BiometricAuthResult {
+        await withCheckedContinuation { cont in
+            let startedCont: CheckedContinuation<Void, Never>? = lock.withLock {
+                authenticateCallCount += 1
+                continuation = cont
+                let s = startedContinuation
+                startedContinuation = nil
+                return s
+            }
+            startedCont?.resume()
+        }
+    }
+
+    func resume(with result: BiometricAuthResult) {
+        let cont: CheckedContinuation<BiometricAuthResult, Never>? = lock.withLock {
+            let c = continuation
+            continuation = nil
+            return c
+        }
+        cont?.resume(returning: result)
+    }
+}
+
 private func makeIsolatedDefaults() throws -> (UserDefaults, String) {
     let suiteName = "com.ajaybhatia.habito.tests.security.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -228,5 +276,79 @@ struct AppLockControllerTests {
         #expect(ContentPrivacyRedactor.remainingCountText(remaining: 3, isRedacted: true) == "3 remaining")
         #expect(ContentPrivacyRedactor.remainingCountText(remaining: 0, isRedacted: true) == "All done")
         #expect(ContentPrivacyRedactor.summaryText(completed: 2, total: 5, isRedacted: true) == "2 of 5 done")
+    }
+
+    @Test func backgroundingDuringSuspendedUnlockKeepsAppLocked() async throws {
+        let (defaults, suiteName) = try makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = PrivacySettingsStore(defaults: defaults)
+        settings.isAppLockEnabled = true
+        let client = SuspendingBiometricAuthClient()
+        let controller = AppLockController(settings: settings, authClient: client)
+
+        let unlockTask = Task { await controller.unlock() }
+        await client.waitUntilStarted()
+
+        controller.handleScenePhase(.background)
+        #expect(controller.isLocked)
+        #expect(controller.showAppSwitcherCover)
+
+        client.resume(with: .authenticated)
+        let unlocked = await unlockTask.value
+        #expect(!unlocked)
+        #expect(controller.isLocked)
+        #expect(controller.showAppSwitcherCover)
+    }
+
+    @Test func backgroundingDuringSuspendedDisableKeepsLockEnabled() async throws {
+        let (defaults, suiteName) = try makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = PrivacySettingsStore(defaults: defaults)
+        settings.isAppLockEnabled = true
+        let client = SuspendingBiometricAuthClient()
+        let controller = AppLockController(settings: settings, authClient: client)
+
+        let disableTask = Task { await controller.setAppLockEnabled(false) }
+        await client.waitUntilStarted()
+
+        controller.handleScenePhase(.background)
+        #expect(controller.isLocked)
+        #expect(controller.showAppSwitcherCover)
+
+        client.resume(with: .authenticated)
+        let disabled = await disableTask.value
+        #expect(!disabled)
+        #expect(controller.isLockEnabled)
+        #expect(settings.isAppLockEnabled)
+        #expect(controller.isLocked)
+        #expect(controller.showAppSwitcherCover)
+    }
+
+    @Test func overlappingUnlockAndSetAppLockCallsAuthenticateOnlyOnce() async throws {
+        let (defaults, suiteName) = try makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = PrivacySettingsStore(defaults: defaults)
+        settings.isAppLockEnabled = true
+        let client = SuspendingBiometricAuthClient()
+        let controller = AppLockController(settings: settings, authClient: client)
+
+        let firstUnlock = Task { await controller.unlock() }
+        await client.waitUntilStarted()
+
+        let overlappingUnlock = await controller.unlock()
+        let overlappingDisable = await controller.setAppLockEnabled(false)
+        #expect(!overlappingUnlock)
+        #expect(!overlappingDisable)
+        #expect(client.authenticateCallCount == 1)
+
+        client.resume(with: .authenticated)
+        let firstResult = await firstUnlock.value
+        #expect(firstResult)
+        #expect(!controller.isLocked)
+        #expect(controller.isLockEnabled)
+        #expect(client.authenticateCallCount == 1)
     }
 }
