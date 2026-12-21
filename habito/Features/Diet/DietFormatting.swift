@@ -39,10 +39,13 @@ enum DietFormatting {
         "\(formatMacro(value)) g"
     }
 
-    static func formatGrams(_ value: Double) -> String {
+    static func formatGramsNumber(_ value: Double) -> String {
         let clamped = max(0, (value * 10).rounded() / 10)
-        let number = gramsFormatter.string(from: NSNumber(value: clamped)) ?? String(format: "%.1f", clamped)
-        return "\(number) g"
+        return gramsFormatter.string(from: NSNumber(value: clamped)) ?? String(format: "%.1f", clamped)
+    }
+
+    static func formatGrams(_ value: Double) -> String {
+        "\(formatGramsNumber(value)) g"
     }
 
     static func formatTotalsSummary(_ totals: NutritionTotals) -> String {
@@ -67,6 +70,11 @@ enum DietFormatting {
         let date = dayKey.date(calendar: calendar)
         return date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year())
     }
+}
+
+/// Shared diet service instances reused across views to avoid leaking `URLSession` connections.
+enum DietServices {
+    static let offClient = OpenFoodFactsClient()
 }
 
 /// Caches the bundled IFCT 2017 repository across views and loads it off the main thread.

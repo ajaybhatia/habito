@@ -102,7 +102,7 @@ struct CustomFoodEditorSheet: View {
             name = food.name
             brand = food.brand ?? ""
             servingName = food.servingName
-            servingGramsText = DietFormatting.formatGrams(food.servingGrams).replacingOccurrences(of: " g", with: "")
+            servingGramsText = DietFormatting.formatGramsNumber(food.servingGrams)
             kcalText = String(format: "%.0f", food.kcal)
             proteinText = DietFormatting.formatMacro(food.protein)
             carbsText = DietFormatting.formatMacro(food.carbs)

@@ -21,8 +21,8 @@ struct BarcodeScannerSheet: View {
     @State private var cameraDenied = false
     @State private var loggingTarget: FoodLogTarget?
     @State private var showCustomEditor = false
-
-    private let offClient = OpenFoodFactsClient()
+    @State private var pendingCustomFood: CustomFood?
+    @State private var shouldDismissAfterLog = false
 
     var body: some View {
         NavigationStack {
@@ -165,23 +165,39 @@ struct BarcodeScannerSheet: View {
                     .accessibilityIdentifier("diet.barcode.close")
                 }
             }
-            .sheet(item: $loggingTarget) { target in
+            .sheet(
+                item: $loggingTarget,
+                onDismiss: {
+                    if shouldDismissAfterLog {
+                        shouldDismissAfterLog = false
+                        dismiss()
+                    }
+                }
+            ) { target in
                 FoodLogSheet(
                     target: target,
                     dayKey: dayKey,
                     defaultMeal: defaultMeal,
                     deviceID: deviceID,
                     onSaved: {
-                        dismiss()
+                        shouldDismissAfterLog = true
                     }
                 )
             }
-            .sheet(isPresented: $showCustomEditor) {
+            .sheet(
+                isPresented: $showCustomEditor,
+                onDismiss: {
+                    if let saved = pendingCustomFood {
+                        pendingCustomFood = nil
+                        loggingTarget = .custom(saved)
+                    }
+                }
+            ) {
                 CustomFoodEditorSheet(
                     deviceID: deviceID,
                     existingFood: nil,
                     onSaved: { saved in
-                        loggingTarget = .custom(saved)
+                        pendingCustomFood = saved
                     }
                 )
             }
@@ -246,7 +262,7 @@ struct BarcodeScannerSheet: View {
         defer { isLookingUp = false }
 
         do {
-            foundProduct = try await offClient.lookupBarcode(trimmed)
+            foundProduct = try await DietServices.offClient.lookupBarcode(trimmed)
         } catch let error as LocalizedError {
             lookupError = error.errorDescription ?? OFFError.networkUnavailable.errorDescription
         } catch {
@@ -256,51 +272,98 @@ struct BarcodeScannerSheet: View {
 }
 
 #if !targetEnvironment(simulator) && canImport(UIKit)
-private struct BarcodeCameraPreview: UIViewRepresentable {
-    let onCodeScanned: (String) -> Void
+nonisolated private final class BarcodeCaptureController: NSObject, AVCaptureMetadataOutputObjectsDelegate, @unchecked Sendable {
+    private let queue = DispatchQueue(label: "com.habito.barcode.capture")
+    private let session = AVCaptureSession()
+    private let onCodeScanned: @MainActor @Sendable (String) -> Void
+    private var isConfigured = false
+    private var didEmit = false
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onCodeScanned: onCodeScanned)
+    init(onCodeScanned: @escaping @MainActor @Sendable (String) -> Void) {
+        self.onCodeScanned = onCodeScanned
+        super.init()
+    }
+
+    func makePreviewLayer() -> AVCaptureVideoPreviewLayer {
+        let previewLayer = AVCaptureVideoPreviewLayer(session: session)
+        previewLayer.videoGravity = .resizeAspectFill
+        return previewLayer
+    }
+
+    func start() {
+        queue.async { [self] in
+            if !isConfigured {
+                isConfigured = true
+                guard let device = AVCaptureDevice.default(for: .video),
+                      let input = try? AVCaptureDeviceInput(device: device),
+                      session.canAddInput(input)
+                else {
+                    return
+                }
+                session.addInput(input)
+
+                let output = AVCaptureMetadataOutput()
+                if session.canAddOutput(output) {
+                    session.addOutput(output)
+                    output.setMetadataObjectsDelegate(self, queue: queue)
+                    output.metadataObjectTypes = [.ean13, .ean8, .upce, .code128]
+                }
+            }
+            if !session.isRunning {
+                session.startRunning()
+            }
+        }
+    }
+
+    func stop() {
+        queue.async { [self] in
+            if session.isRunning {
+                session.stopRunning()
+            }
+        }
+    }
+
+    func metadataOutput(
+        _ output: AVCaptureMetadataOutput,
+        didOutput metadataObjects: [AVMetadataObject],
+        from connection: AVCaptureConnection
+    ) {
+        guard !didEmit,
+              let object = metadataObjects.first as? AVMetadataMachineReadableCodeObject,
+              let code = object.stringValue,
+              !code.isEmpty
+        else {
+            return
+        }
+        didEmit = true
+        session.stopRunning()
+        let callback = onCodeScanned
+        Task { @MainActor in
+            callback(code)
+        }
+    }
+}
+
+private struct BarcodeCameraPreview: UIViewRepresentable {
+    let onCodeScanned: @MainActor @Sendable (String) -> Void
+
+    func makeCoordinator() -> BarcodeCaptureController {
+        BarcodeCaptureController(onCodeScanned: onCodeScanned)
     }
 
     func makeUIView(context: Context) -> CameraPreviewUIView {
         let view = CameraPreviewUIView()
-        let session = AVCaptureSession()
-        context.coordinator.session = session
-
-        guard let device = AVCaptureDevice.default(for: .video),
-              let input = try? AVCaptureDeviceInput(device: device),
-              session.canAddInput(input)
-        else {
-            return view
-        }
-        session.addInput(input)
-
-        let output = AVCaptureMetadataOutput()
-        if session.canAddOutput(output) {
-            session.addOutput(output)
-            output.setMetadataObjectsDelegate(context.coordinator, queue: .main)
-            output.metadataObjectTypes = [.ean13, .ean8, .upce, .code128]
-        }
-
-        let previewLayer = AVCaptureVideoPreviewLayer(session: session)
-        previewLayer.videoGravity = .resizeAspectFill
+        let previewLayer = context.coordinator.makePreviewLayer()
         view.previewLayer = previewLayer
         view.layer.addSublayer(previewLayer)
-
-        DispatchQueue.global(qos: .userInitiated).async {
-            session.startRunning()
-        }
+        context.coordinator.start()
         return view
     }
 
     func updateUIView(_ uiView: CameraPreviewUIView, context: Context) {}
 
-    static func dismantleUIView(_ uiView: CameraPreviewUIView, coordinator: Coordinator) {
-        let session = coordinator.session
-        DispatchQueue.global(qos: .userInitiated).async {
-            session?.stopRunning()
-        }
+    static func dismantleUIView(_ uiView: CameraPreviewUIView, coordinator: BarcodeCaptureController) {
+        coordinator.stop()
     }
 
     final class CameraPreviewUIView: UIView {
@@ -309,33 +372,6 @@ private struct BarcodeCameraPreview: UIViewRepresentable {
         override func layoutSubviews() {
             super.layoutSubviews()
             previewLayer?.frame = bounds
-        }
-    }
-
-    final class Coordinator: NSObject, AVCaptureMetadataOutputObjectsDelegate {
-        let onCodeScanned: (String) -> Void
-        var session: AVCaptureSession?
-        private var didEmit = false
-
-        init(onCodeScanned: @escaping (String) -> Void) {
-            self.onCodeScanned = onCodeScanned
-        }
-
-        func metadataOutput(
-            _ output: AVCaptureMetadataOutput,
-            didOutput metadataObjects: [AVMetadataObject],
-            from connection: AVCaptureConnection
-        ) {
-            guard !didEmit,
-                  let object = metadataObjects.first as? AVMetadataMachineReadableCodeObject,
-                  let code = object.stringValue,
-                  !code.isEmpty
-            else {
-                return
-            }
-            didEmit = true
-            session?.stopRunning()
-            onCodeScanned(code)
         }
     }
 }

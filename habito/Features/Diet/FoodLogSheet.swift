@@ -110,6 +110,9 @@ struct FoodLogSheet: View {
             return food.nutrition(forGrams: grams)
         case .editEntry(let entry):
             guard entry.grams.isFinite, entry.grams > 0 else { return .zero }
+            if abs(grams - entry.grams) < 1e-6 {
+                return entry.nutrition
+            }
             return entry.nutrition.scaled(by: grams / entry.grams)
         }
     }

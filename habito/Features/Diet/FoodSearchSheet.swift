@@ -24,8 +24,8 @@ struct FoodSearchSheet: View {
     @State private var offErrorMessage: String?
     @State private var loggingTarget: FoodLogTarget?
     @State private var showCustomEditor = false
-
-    private let offClient = OpenFoodFactsClient()
+    @State private var pendingCustomFood: CustomFood?
+    @State private var shouldDismissAfterLog = false
 
     private var trimmedQuery: String {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -167,8 +167,8 @@ struct FoodSearchSheet: View {
                     .accessibilityIdentifier("diet.search.createCustom")
 
                     Button {
-                        dismiss()
                         onOpenBarcode()
+                        dismiss()
                     } label: {
                         Label("Scan or Enter Barcode", systemImage: "barcode.viewfinder")
                             .frame(minHeight: HabitoMetrics.minTapTarget)
@@ -207,24 +207,40 @@ struct FoodSearchSheet: View {
                     .accessibilityIdentifier("diet.search.close")
                 }
             }
-            .sheet(item: $loggingTarget) { target in
+            .sheet(
+                item: $loggingTarget,
+                onDismiss: {
+                    if shouldDismissAfterLog {
+                        shouldDismissAfterLog = false
+                        dismiss()
+                    }
+                }
+            ) { target in
                 FoodLogSheet(
                     target: target,
                     dayKey: dayKey,
                     defaultMeal: defaultMeal,
                     deviceID: deviceID,
                     onSaved: {
-                        dismiss()
+                        shouldDismissAfterLog = true
                     }
                 )
             }
-            .sheet(isPresented: $showCustomEditor) {
+            .sheet(
+                isPresented: $showCustomEditor,
+                onDismiss: {
+                    if let saved = pendingCustomFood {
+                        pendingCustomFood = nil
+                        loggingTarget = .custom(saved)
+                    }
+                }
+            ) {
                 CustomFoodEditorSheet(
                     deviceID: deviceID,
                     existingFood: nil,
                     initialName: trimmedQuery,
                     onSaved: { saved in
-                        loggingTarget = .custom(saved)
+                        pendingCustomFood = saved
                     }
                 )
             }
@@ -301,7 +317,7 @@ struct FoodSearchSheet: View {
         defer { isSearchingOFF = false }
 
         do {
-            offResults = try await offClient.searchProducts(query: trimmedQuery)
+            offResults = try await DietServices.offClient.searchProducts(query: trimmedQuery)
         } catch let error as LocalizedError {
             offResults = []
             offErrorMessage = error.errorDescription ?? OFFError.networkUnavailable.errorDescription

@@ -14,10 +14,6 @@ struct RootView: View {
         selectedSection ?? .today
     }
 
-    private var displayedSections: [AppSection] {
-        AppSection.allCases.filter { $0.isAvailable || $0 == .health }
-    }
-
     private var presentedAuthSheet: Binding<AuthSheetRoute?> {
         Binding(
             get: { (appLock.isLocked || appLock.showAppSwitcherCover) ? nil : accountSync.activeAuthSheet },
@@ -92,7 +88,7 @@ struct RootView: View {
 
     private var tabShell: some View {
         TabView(selection: $selectedSection) {
-            ForEach(displayedSections) { section in
+            ForEach(AppSection.availableCases) { section in
                 Tab(value: section) {
                     NavigationStack {
                         destinationView(for: section)
@@ -107,7 +103,7 @@ struct RootView: View {
 
     private var splitShell: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
-            List(displayedSections, selection: $selectedSection) { section in
+            List(AppSection.availableCases, selection: $selectedSection) { section in
                 NavigationLink(value: section) {
                     Label(section.title, systemImage: section.systemImage)
                 }
@@ -137,7 +133,7 @@ struct RootView: View {
         case .settings:
             SettingsView()
         case .journal:
-            // Unshipped sections are filtered out by displayedSections.
+            // Unshipped sections are filtered out by AppSection.availableCases.
             TodayView()
         }
     }

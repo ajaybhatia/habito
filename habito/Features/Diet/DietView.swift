@@ -25,6 +25,8 @@ struct DietView: View {
     @State private var showSearch = false
     @State private var searchDefaultMeal: MealType = .breakfast
     @State private var showBarcode = false
+    @State private var pendingOpenBarcode = false
+    @State private var showDatePicker = false
     @State private var showGoals = false
     @State private var showAttribution = false
     @State private var showCustomFoods = false
@@ -166,16 +168,47 @@ struct DietView: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
             refreshToday()
         }
-        .sheet(isPresented: $showSearch) {
+        .sheet(
+            isPresented: $showSearch,
+            onDismiss: {
+                if pendingOpenBarcode {
+                    pendingOpenBarcode = false
+                    showBarcode = true
+                }
+            }
+        ) {
             FoodSearchSheet(
                 dayKey: selectedDay,
                 defaultMeal: searchDefaultMeal,
                 deviceID: deviceID,
                 repository: repository,
                 onOpenBarcode: {
-                    showBarcode = true
+                    pendingOpenBarcode = true
                 }
             )
+        }
+        .sheet(isPresented: $showDatePicker) {
+            NavigationStack {
+                DatePicker(
+                    "Select Diary Date",
+                    selection: selectedDateBinding,
+                    in: ...todayDate,
+                    displayedComponents: .date
+                )
+                .datePickerStyle(.graphical)
+                .padding()
+                .navigationTitle("Select Date")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") {
+                            showDatePicker = false
+                        }
+                        .frame(minHeight: HabitoMetrics.minTapTarget)
+                    }
+                }
+            }
+            .presentationDetents([.medium])
         }
         .sheet(isPresented: $showBarcode) {
             BarcodeScannerSheet(
@@ -234,7 +267,9 @@ struct DietView: View {
 
             Spacer()
 
-            ZStack {
+            Button {
+                showDatePicker = true
+            } label: {
                 HStack(spacing: HabitoSpacing.xs) {
                     Image(systemName: "calendar")
                         .font(.subheadline)
@@ -242,22 +277,15 @@ struct DietView: View {
                     Text(DietFormatting.dateLabel(for: selectedDay, today: today, calendar: calendar))
                         .font(.headline)
                         .foregroundStyle(Color(.habitoTextPrimary))
+                        .accessibilityIdentifier("diet.date.label")
                 }
-                .accessibilityIdentifier("diet.date.label")
-
-                DatePicker(
-                    "Select Date",
-                    selection: selectedDateBinding,
-                    in: ...todayDate,
-                    displayedComponents: .date
-                )
-                .labelsHidden()
-                .blendMode(.destinationOver)
-                .opacity(0.02)
-                .accessibilityLabel("Select diary date")
-                .accessibilityIdentifier("diet.date.picker")
+                .padding(.horizontal, HabitoSpacing.sm)
+                .frame(minHeight: HabitoMetrics.minTapTarget)
+                .contentShape(.rect)
             }
-            .frame(minHeight: HabitoMetrics.minTapTarget)
+            .buttonStyle(.plain)
+            .accessibilityLabel("Select diary date")
+            .accessibilityIdentifier("diet.date.picker")
 
             Spacer()
 
@@ -341,8 +369,7 @@ struct DietView: View {
                 macroBar(
                     label: "Calories",
                     progress: kcalProgress,
-                    tint: kcalProgress.isOverGoal ? HabitColor.coral.color : Color.accentColor,
-                    hideLabelRow: true
+                    tint: kcalProgress.isOverGoal ? HabitColor.coral.color : Color.accentColor
                 )
             }
 
@@ -415,12 +442,12 @@ struct DietView: View {
             .accessibilityIdentifier(identifier)
 
             if let progress {
-                macroBar(label: title, progress: progress, tint: barColor, hideLabelRow: true)
+                macroBar(label: title, progress: progress, tint: barColor)
             }
         }
     }
 
-    private func macroBar(label: String, progress: GoalProgress, tint: Color, hideLabelRow: Bool) -> some View {
+    private func macroBar(label: String, progress: GoalProgress, tint: Color) -> some View {
         GeometryReader { proxy in
             let width = max(0, proxy.size.width * progress.clampedFraction)
             ZStack(alignment: .leading) {
