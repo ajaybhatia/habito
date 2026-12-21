@@ -11,6 +11,38 @@ nonisolated struct AppEnvironment: Sendable, Equatable {
         supabaseHost != nil && supabaseAnonKey != nil
     }
 
+    var supabaseURL: URL? {
+        guard let rawHost = supabaseHost else { return nil }
+        var candidate = rawHost
+        while candidate.hasSuffix("/") {
+            candidate.removeLast()
+        }
+        guard !candidate.isEmpty else { return nil }
+
+        let withScheme = candidate.contains("://") ? candidate : "https://\(candidate)"
+        guard let components = URLComponents(string: withScheme),
+              let scheme = components.scheme?.lowercased(),
+              let host = components.host?.lowercased(),
+              !host.isEmpty,
+              components.user == nil,
+              components.password == nil,
+              components.query == nil,
+              components.fragment == nil
+        else {
+            return nil
+        }
+
+        switch scheme {
+        case "https":
+            return components.url
+        case "http":
+            let localHosts: Set<String> = ["localhost", "127.0.0.1", "::1", "[::1]"]
+            return localHosts.contains(host) ? components.url : nil
+        default:
+            return nil
+        }
+    }
+
     init(
         appGroupID: String = AppEnvironment.defaultAppGroupID,
         supabaseHost: String? = nil,
@@ -39,7 +71,7 @@ nonisolated struct AppEnvironment: Sendable, Equatable {
     private static func normalized(_ raw: String?) -> String? {
         guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
               !trimmed.isEmpty,
-              !trimmed.hasPrefix("$(")
+              !trimmed.contains("$(")
         else {
             return nil
         }

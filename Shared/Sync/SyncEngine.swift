@@ -1,0 +1,535 @@
+import Foundation
+import SwiftData
+
+nonisolated enum SyncStatus: Equatable, Sendable {
+    case idle
+    case syncing
+    case pausedUnauthorized
+    case failed(SyncFailureReason)
+}
+
+nonisolated enum SyncFailureReason: Equatable, Sendable {
+    case networkUnavailable
+    case serverError(statusCode: Int)
+    case invalidResponse
+    case persistenceFailed
+    case unknown
+}
+
+nonisolated struct SyncResult: Equatable, Sendable {
+    let pushedCount: Int
+    let pulledCount: Int
+    let appliedCount: Int
+    let skippedMalformedCount: Int
+    let unknownCollectionCount: Int
+    let cursor: Int64
+}
+
+actor SyncEngine {
+    static let pushBatchSize = 100
+    static let pullPageSize = 500
+    static let minimumDebounceInterval: Duration = .seconds(1)
+
+    private struct DirtySnapshot: Sendable {
+        let collection: SyncCollection
+        let id: UUID
+        let updatedAt: Date
+        let deviceID: String
+        let dto: SyncRecordDTO
+    }
+
+    private let modelContext: ModelContext
+    private let transport: any SyncTransport
+    private let cursorStore: SyncCursorStore
+    private let userID: UUID
+    private let debounceInterval: Duration
+
+    private(set) var status: SyncStatus = .idle
+    private(set) var unknownCollectionCount: Int = 0
+    private(set) var skippedMalformedCount: Int = 0
+    private(set) var lastResult: SyncResult?
+
+    private var debounceTask: Task<Void, Never>?
+    private var inFlightSyncTask: Task<SyncResult?, Never>?
+
+    init(
+        modelContainer: ModelContainer,
+        transport: any SyncTransport,
+        cursorStore: SyncCursorStore,
+        userID: UUID,
+        debounceInterval: Duration = SyncEngine.minimumDebounceInterval
+    ) {
+        let context = ModelContext(modelContainer)
+        context.autosaveEnabled = false
+        self.modelContext = context
+        self.transport = transport
+        self.cursorStore = cursorStore
+        self.userID = userID
+        self.debounceInterval = debounceInterval < Self.minimumDebounceInterval
+            ? Self.minimumDebounceInterval
+            : debounceInterval
+
+        let accountKey = userID.uuidString.lowercased()
+        if let existingAccount = cursorStore.lastAccountID, existingAccount != accountKey {
+            cursorStore.reset()
+        }
+    }
+
+    func scheduleSync() {
+        guard status != .pausedUnauthorized else { return }
+        debounceTask?.cancel()
+        let interval = debounceInterval
+        debounceTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: interval)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled, let self else { return }
+            _ = await self.syncNow()
+        }
+    }
+
+    @discardableResult
+    func syncNow() async -> SyncResult? {
+        guard status != .pausedUnauthorized else { return nil }
+        debounceTask?.cancel()
+        debounceTask = nil
+
+        if let existing = inFlightSyncTask {
+            return await existing.value
+        }
+
+        let task = Task<SyncResult?, Never> { [weak self] in
+            guard let self else { return nil }
+            return await self.performSync()
+        }
+        inFlightSyncTask = task
+        let result = await task.value
+        inFlightSyncTask = nil
+        return result
+    }
+
+    func resumeAfterReauth() {
+        guard status == .pausedUnauthorized else { return }
+        status = .idle
+    }
+
+    /// Pushes all dirty records in FK-safe order (`HabitGroup`, `Habit`, `RoutineStep`, `HabitCheckIn`, `RoutineStepCheckIn`).
+    @discardableResult
+    func pushDirtyRecords() async throws -> Int {
+        let snapshots = try collectDirtySnapshots()
+        guard !snapshots.isEmpty else { return 0 }
+
+        var pushedTotal = 0
+        var index = 0
+        while index < snapshots.count {
+            let end = min(index + Self.pushBatchSize, snapshots.count)
+            let batch = Array(snapshots[index..<end])
+            try await transport.push(records: batch.map(\.dto))
+            try markClean(batch)
+            pushedTotal += batch.count
+            index = end
+        }
+        return pushedTotal
+    }
+
+    /// Pulls pages starting at `serverSeq > cursor`, ignoring unknown collections and skipping malformed payloads.
+    @discardableResult
+    func pullChanges() async throws -> (pulled: Int, applied: Int, skippedMalformed: Int, unknownCollection: Int) {
+        var cursor = cursorStore.lastPulledSeq
+        var pulledTotal = 0
+        var appliedTotal = 0
+        var skippedTotal = 0
+        var unknownTotal = 0
+
+        while true {
+            let page = try await transport.pull(after: cursor, limit: Self.pullPageSize)
+            guard !page.records.isEmpty else { break }
+
+            pulledTotal += page.records.count
+            var maxSeq = cursor
+
+            for dto in page.records {
+                if let seq = dto.serverSeq, seq > maxSeq {
+                    maxSeq = seq
+                }
+
+                guard let collection = SyncCollection(rawValue: dto.collection) else {
+                    unknownTotal += 1
+                    continue
+                }
+
+                let payload: SyncRecordPayload
+                do {
+                    payload = try dto.decodePayload(for: collection)
+                } catch {
+                    skippedTotal += 1
+                    continue
+                }
+
+                if try applyRemoteRecord(dto: dto, payload: payload) {
+                    appliedTotal += 1
+                }
+            }
+
+            if modelContext.hasChanges {
+                try saveOrRollback()
+            }
+
+            if maxSeq > cursor {
+                cursor = maxSeq
+                cursorStore.lastPulledSeq = cursor
+            }
+
+            if !page.hasMore {
+                break
+            }
+        }
+
+        unknownCollectionCount += unknownTotal
+        skippedMalformedCount += skippedTotal
+        return (pulledTotal, appliedTotal, skippedTotal, unknownTotal)
+    }
+
+    // MARK: - Internal Execution
+
+    private func performSync() async -> SyncResult? {
+        guard status != .pausedUnauthorized else { return nil }
+        status = .syncing
+
+        do {
+            let pushed = try await pushDirtyRecords()
+            let pulled = try await pullChanges()
+
+            cursorStore.lastAccountID = userID.uuidString.lowercased()
+            cursorStore.lastSyncedAt = Date()
+
+            let result = SyncResult(
+                pushedCount: pushed,
+                pulledCount: pulled.pulled,
+                appliedCount: pulled.applied,
+                skippedMalformedCount: pulled.skippedMalformed,
+                unknownCollectionCount: pulled.unknownCollection,
+                cursor: cursorStore.lastPulledSeq
+            )
+            lastResult = result
+            status = .idle
+            return result
+        } catch let transportError as SyncTransportError {
+            switch transportError {
+            case .unauthorized:
+                debounceTask?.cancel()
+                debounceTask = nil
+                status = .pausedUnauthorized
+            case .networkUnavailable:
+                status = .failed(.networkUnavailable)
+            case .serverError(let statusCode):
+                status = .failed(.serverError(statusCode: statusCode))
+            case .invalidResponse:
+                status = .failed(.invalidResponse)
+            }
+            return nil
+        } catch is StoreError {
+            status = .failed(.persistenceFailed)
+            return nil
+        } catch {
+            status = .failed(.unknown)
+            return nil
+        }
+    }
+
+    private func collectDirtySnapshots() throws -> [DirtySnapshot] {
+        var result: [DirtySnapshot] = []
+
+        let dirtyGroups = try modelContext.fetch(
+            FetchDescriptor<HabitGroup>(predicate: #Predicate { $0.isDirty == true })
+        )
+        for group in dirtyGroups {
+            let dto = try SyncRecordDTO(userID: userID, envelope: SyncRecordEnvelope(model: group))
+            result.append(DirtySnapshot(
+                collection: .habitGroups,
+                id: group.id,
+                updatedAt: group.updatedAt,
+                deviceID: group.modifiedByDeviceID,
+                dto: dto
+            ))
+        }
+
+        let dirtyHabits = try modelContext.fetch(
+            FetchDescriptor<Habit>(predicate: #Predicate { $0.isDirty == true })
+        )
+        for habit in dirtyHabits {
+            let dto = try SyncRecordDTO(userID: userID, envelope: SyncRecordEnvelope(model: habit))
+            result.append(DirtySnapshot(
+                collection: .habits,
+                id: habit.id,
+                updatedAt: habit.updatedAt,
+                deviceID: habit.modifiedByDeviceID,
+                dto: dto
+            ))
+        }
+
+        let dirtySteps = try modelContext.fetch(
+            FetchDescriptor<RoutineStep>(predicate: #Predicate { $0.isDirty == true })
+        )
+        for step in dirtySteps {
+            let dto = try SyncRecordDTO(userID: userID, envelope: SyncRecordEnvelope(model: step))
+            result.append(DirtySnapshot(
+                collection: .routineSteps,
+                id: step.id,
+                updatedAt: step.updatedAt,
+                deviceID: step.modifiedByDeviceID,
+                dto: dto
+            ))
+        }
+
+        let dirtyCheckIns = try modelContext.fetch(
+            FetchDescriptor<HabitCheckIn>(predicate: #Predicate { $0.isDirty == true })
+        )
+        for checkIn in dirtyCheckIns {
+            let dto = try SyncRecordDTO(userID: userID, envelope: SyncRecordEnvelope(model: checkIn))
+            result.append(DirtySnapshot(
+                collection: .habitCheckIns,
+                id: checkIn.id,
+                updatedAt: checkIn.updatedAt,
+                deviceID: checkIn.modifiedByDeviceID,
+                dto: dto
+            ))
+        }
+
+        let dirtyStepCheckIns = try modelContext.fetch(
+            FetchDescriptor<RoutineStepCheckIn>(predicate: #Predicate { $0.isDirty == true })
+        )
+        for stepCheckIn in dirtyStepCheckIns {
+            let dto = try SyncRecordDTO(userID: userID, envelope: SyncRecordEnvelope(model: stepCheckIn))
+            result.append(DirtySnapshot(
+                collection: .routineStepCheckIns,
+                id: stepCheckIn.id,
+                updatedAt: stepCheckIn.updatedAt,
+                deviceID: stepCheckIn.modifiedByDeviceID,
+                dto: dto
+            ))
+        }
+
+        return result
+    }
+
+    /// Snapshot guard: clears `isDirty` only if the row was not concurrently modified since the snapshot was taken.
+    private func markClean(_ snapshots: [DirtySnapshot]) throws {
+        // Reload latest state from the persistent store so concurrent edits on other contexts are visible.
+        modelContext.rollback()
+
+        for snapshot in snapshots {
+            switch snapshot.collection {
+            case .habitGroups:
+                if let model = try fetchHabitGroup(id: snapshot.id),
+                   model.updatedAt == snapshot.updatedAt,
+                   model.modifiedByDeviceID == snapshot.deviceID {
+                    model.isDirty = false
+                }
+            case .habits:
+                if let model = try fetchHabit(id: snapshot.id),
+                   model.updatedAt == snapshot.updatedAt,
+                   model.modifiedByDeviceID == snapshot.deviceID {
+                    model.isDirty = false
+                }
+            case .routineSteps:
+                if let model = try fetchRoutineStep(id: snapshot.id),
+                   model.updatedAt == snapshot.updatedAt,
+                   model.modifiedByDeviceID == snapshot.deviceID {
+                    model.isDirty = false
+                }
+            case .habitCheckIns:
+                if let model = try fetchHabitCheckIn(id: snapshot.id),
+                   model.updatedAt == snapshot.updatedAt,
+                   model.modifiedByDeviceID == snapshot.deviceID {
+                    model.isDirty = false
+                }
+            case .routineStepCheckIns:
+                if let model = try fetchRoutineStepCheckIn(id: snapshot.id),
+                   model.updatedAt == snapshot.updatedAt,
+                   model.modifiedByDeviceID == snapshot.deviceID {
+                    model.isDirty = false
+                }
+            }
+        }
+
+        if modelContext.hasChanges {
+            try saveOrRollback()
+        }
+    }
+
+    private func applyRemoteRecord(dto: SyncRecordDTO, payload: SyncRecordPayload) throws -> Bool {
+        switch payload {
+        case .habitGroup(let groupPayload):
+            if let existing = try fetchHabitGroup(id: dto.id) {
+                guard SyncLWW.shouldApplyRemote(
+                    updatedAt: dto.updatedAt,
+                    deviceID: dto.deviceID,
+                    over: existing.updatedAt,
+                    deviceID: existing.modifiedByDeviceID
+                ) else { return false }
+                groupPayload.apply(
+                    to: existing,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                )
+            } else {
+                modelContext.insert(groupPayload.toModel(
+                    id: dto.id,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                ))
+            }
+            return true
+
+        case .habit(let habitPayload):
+            if let existing = try fetchHabit(id: dto.id) {
+                guard SyncLWW.shouldApplyRemote(
+                    updatedAt: dto.updatedAt,
+                    deviceID: dto.deviceID,
+                    over: existing.updatedAt,
+                    deviceID: existing.modifiedByDeviceID
+                ) else { return false }
+                habitPayload.apply(
+                    to: existing,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                )
+            } else {
+                modelContext.insert(habitPayload.toModel(
+                    id: dto.id,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                ))
+            }
+            return true
+
+        case .routineStep(let stepPayload):
+            if let existing = try fetchRoutineStep(id: dto.id) {
+                guard SyncLWW.shouldApplyRemote(
+                    updatedAt: dto.updatedAt,
+                    deviceID: dto.deviceID,
+                    over: existing.updatedAt,
+                    deviceID: existing.modifiedByDeviceID
+                ) else { return false }
+                stepPayload.apply(
+                    to: existing,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                )
+            } else {
+                modelContext.insert(stepPayload.toModel(
+                    id: dto.id,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                ))
+            }
+            return true
+
+        case .habitCheckIn(let checkInPayload):
+            if let existing = try fetchHabitCheckIn(id: dto.id) {
+                guard SyncLWW.shouldApplyRemote(
+                    updatedAt: dto.updatedAt,
+                    deviceID: dto.deviceID,
+                    over: existing.updatedAt,
+                    deviceID: existing.modifiedByDeviceID
+                ) else { return false }
+                checkInPayload.apply(
+                    to: existing,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                )
+            } else {
+                modelContext.insert(checkInPayload.toModel(
+                    id: dto.id,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                ))
+            }
+            return true
+
+        case .routineStepCheckIn(let stepCheckInPayload):
+            if let existing = try fetchRoutineStepCheckIn(id: dto.id) {
+                guard SyncLWW.shouldApplyRemote(
+                    updatedAt: dto.updatedAt,
+                    deviceID: dto.deviceID,
+                    over: existing.updatedAt,
+                    deviceID: existing.modifiedByDeviceID
+                ) else { return false }
+                stepCheckInPayload.apply(
+                    to: existing,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                )
+            } else {
+                modelContext.insert(stepCheckInPayload.toModel(
+                    id: dto.id,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                ))
+            }
+            return true
+        }
+    }
+
+    private func fetchHabitGroup(id: UUID) throws -> HabitGroup? {
+        var descriptor = FetchDescriptor<HabitGroup>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return try modelContext.fetch(descriptor).first
+    }
+
+    private func fetchHabit(id: UUID) throws -> Habit? {
+        var descriptor = FetchDescriptor<Habit>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return try modelContext.fetch(descriptor).first
+    }
+
+    private func fetchRoutineStep(id: UUID) throws -> RoutineStep? {
+        var descriptor = FetchDescriptor<RoutineStep>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return try modelContext.fetch(descriptor).first
+    }
+
+    private func fetchHabitCheckIn(id: UUID) throws -> HabitCheckIn? {
+        var descriptor = FetchDescriptor<HabitCheckIn>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return try modelContext.fetch(descriptor).first
+    }
+
+    private func fetchRoutineStepCheckIn(id: UUID) throws -> RoutineStepCheckIn? {
+        var descriptor = FetchDescriptor<RoutineStepCheckIn>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return try modelContext.fetch(descriptor).first
+    }
+
+    private func saveOrRollback() throws {
+        do {
+            try modelContext.save()
+        } catch {
+            modelContext.rollback()
+            throw StoreError.saveFailed
+        }
+    }
+}
