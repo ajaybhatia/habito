@@ -5,14 +5,16 @@ Risk: high
 
 ## Today
 
-Increment 1 delivers a runnable, local-first habit tracker for iPhone and iPad with zero third-party runtime dependencies:
+Increments 1 and 2 deliver a runnable, local-first habit tracker for iPhone and iPad plus accounts/auth UI, actor-based sync engine, `.habito.json` backup/restore, and Supabase backend artifacts:
 
-- `habito.xcodeproj/project.xcproj` — Xcode 27 JSON project format with three targets: `habito` (app), `HabitoCoreTests` (hostless Swift Testing bundle), and `HabitoUITests` (XCUITest bundle). Settings: `IPHONEOS_DEPLOYMENT_TARGET = 18.0`, `SWIFT_VERSION = 6.0`, `TARGETED_DEVICE_FAMILY = 1,2`, `PRODUCT_BUNDLE_IDENTIFIER = $(HABITO_BUNDLE_ID)` (with `.core-tests` and `.ui-tests` suffixes for test targets), `CODE_SIGN_ENTITLEMENTS = habito/App/Habito.entitlements`, `INFOPLIST_FILE = habito/App/Info.plist`. Folders are synced by `target-membership`, so Swift files inside a member folder compile without project edits.
+- `habito.xcodeproj/project.xcproj` — Xcode 27 JSON project format with three targets: `habito` (app), `HabitoCoreTests` (hostless Swift Testing bundle), and `HabitoUITests` (XCUITest bundle). Settings: `IPHONEOS_DEPLOYMENT_TARGET = 18.0`, `SWIFT_VERSION = 6.0`, `TARGETED_DEVICE_FAMILY = 1,2`, `PRODUCT_BUNDLE_IDENTIFIER = $(HABITO_BUNDLE_ID)` (with `.core-tests` and `.ui-tests` suffixes for test targets), `CODE_SIGN_ENTITLEMENTS = habito/App/Habito.entitlements`, `INFOPLIST_FILE = habito/App/Info.plist`. Folders are synced by `target-membership`, so Swift files inside a member folder compile without project edits. **Zero resolved SPM dependencies today** (`supabase-swift` is not yet wired into `project.xcproj`, so `SupabaseAuthClient` is `#if canImport(Supabase)` gated).
 - `Config/Shared.xcconfig` & `Config/Local.xcconfig.example` — Debug and Release reference `Config/Shared.xcconfig` (leaves `DEVELOPMENT_TEAM`, `HABITO_SUPABASE_HOST`, and `HABITO_SUPABASE_ANON_KEY` empty by default; optionally includes gitignored `Config/Local.xcconfig`).
 - `.gitignore` — ignores `Config/Local.xcconfig`, `xcuserdata/`, build artifacts, `.DS_Store`, and local agent/workflow tooling.
-- `scripts/verify.sh` — local verification script building `habito` (`CODE_SIGN_ALLOWED=NO`) and running `HabitoCoreTests` (plus `HabitoUITests` with `--ui`).
-- `habito/App/**`, `habito/DesignSystem/**`, `habito/Features/{Habits,Today,History,Insights,Settings}/**` — adaptive shell (`TabView` / `NavigationSplitView`), design tokens, and Increment 1 feature views.
-- `Shared/{Support,Models,Schedule,Store,Stats}/**` — platform-light domain layer compiled into `habito` and `HabitoCoreTests` (includes `HabitoSchemaV1`, `HabitRepository`, `CheckInService`, `ScheduleEngine`, `HabitStatsEngine`, `InsightFormatting`, `HistoryMonth`).
+- `scripts/verify.sh` — local verification script building `habito` (`CODE_SIGN_ALLOWED=NO`) and running `HabitoCoreTests`, plus `HabitoUITests` with `--ui` and Supabase `db reset` + pgTAP tests with `--supabase`.
+- `habito/App/**`, `habito/DesignSystem/**`, `habito/Features/{Habits,Today,History,Insights,Auth,Settings}/**` — adaptive shell (`TabView` / `NavigationSplitView`) with `RootView` deep-link routing (`habito://today`, `habito://auth/confirm`, `habito://auth/reset`), design tokens, Increment 1 feature views, Increment 2 auth UI (`AccountSyncCoordinator`, `AuthSheet`, `PasswordResetSheet`, `SignInMergeSheet`, `SignedOutBanner`), and Settings sections (`AccountSection`, `BackupSection`, `SyncSection`).
+- `Shared/{Support,Models,Schedule,Store,Stats,Auth,Sync,ExportImport}/**` — platform-light domain layer compiled into `habito` and `HabitoCoreTests` (includes `HabitoSchemaV1`, `HabitRepository`, `CheckInService`, `ScheduleEngine`, `HabitStatsEngine`, `InsightFormatting`, `HistoryMonth`, `AuthService`, `AuthClientProtocol`, `SupabaseAuthClient`, `KeychainSessionStore`, `StoredSession`, `SyncEngine`, `SyncCursorStore`, `SyncTransport`/`InMemorySyncTransport`, `SyncLWW`, `HabitoExportArchive`, `ExportArchiveLimits`, `ExportArchiveService`).
+- `supabase/**` — `config.toml`, `migrations/0001_records.sql`, `tests/0001_records_rls_lww_test.sql`, and `functions/delete-account/index.ts`.
+- `HabitoCoreTests/{Auth,Sync,ExportImport}/**` and `HabitoUITests/{AuthSync,Journeys/Inc2JourneysTests.swift}` — unit and UI tests for Increment 2.
 - Toolchain: Xcode 27.3, Swift 6.0 mode, simulators iOS 26.5 / 27.0 / 27.2 / 27.3 (no iOS 18 runtime).
 
 Constraints that shape the design:
@@ -64,19 +66,20 @@ Increment 1 builds the shell, `Shared/` habit domain, Today, History, Insights a
 | `habito/Features/Habits/**` | Habits management list, habit editor (kinds, schedule, quantity, quit, routine steps), group editor/organiser, validation display. |
 | `habito/Features/History/**` | Month calendar with completion marks, day detail reusing the day timeline, future-day blocking. |
 | `habito/Features/Insights/**` | Habit stats list, habit insight detail (streaks, 7/30 rates, 30-day grid), empty state. |
-| `habito/Features/Settings/**` | Appearance picker, About; later sections added by increments. |
+| `habito/Features/Auth/**` | `AccountSyncCoordinator`, `AuthSheetRoute`, `MergeChoice`, `SyncState`, `AuthSheet`, `PasswordResetSheet`, `SignInMergeSheet`, `SignedOutBanner`. |
+| `habito/Features/Settings/**` | Appearance picker, About, plus `AccountSection`, `SyncSection`, and `BackupSection` (`HabitoBackupDocument`, `.fileExporter`/`.fileImporter`). |
 | `Shared/Support/**` | `AppEnvironment` (Info.plist config), `AppGroup` paths, `DeviceIdentifier` (Keychain-backed install id), `Clock` protocol + `SystemClock`, ISO/day calendar helpers. |
 | `Shared/Models/**` | Syncable SwiftData models, enums, value snapshots, validators, `HabitoSchemaV1`; later increments add models to the next schema version. |
 | `Shared/Schedule/**` | `DayKey`, deterministic UUIDv5 helper, `ScheduleEngine` (due days, week ranges, quit/quantity/routine rules). |
 | `Shared/Store/**` | `HabitoStore` container factory, `HabitRepository`, `CheckInService` (validated mutations, cascading soft delete, timestamps). |
 | `Shared/Stats/**` | Pure `HabitStatsEngine`: current/best streak, completion rate, day progress, 30-day grid. |
-| `Shared/Sync/**`, `Shared/Auth/**`, `Shared/ExportImport/**` (Increment 2) | Supabase client, `SyncEngine` actor, `SyncCoordinator`, `AuthService`, `DeleteAccountService`, archive codec + import merge/replace. |
+| `Shared/Auth/**`, `Shared/Sync/**`, `Shared/ExportImport/**` (Increment 2, shipped) | `AuthService` (incl. `deleteAccount()`), `AuthClientProtocol`, `SupabaseAuthClient` (`#if canImport(Supabase)`), `KeychainSessionStore` (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), `StoredSession` (redacted description); `SyncEngine` actor (`pushBatchSize = 100`, `pullPageSize = 500`, `minimumDebounceInterval = 1s`, FK-safe order, `SyncLWW` matching `COLLATE "C"`), `SyncCursorStore`, `SyncTransport`/`InMemorySyncTransport`; `HabitoExportArchive` (`format = "habito-export"`, `schemaVersion = 1`), `ExportArchiveLimits` (50 MB / 100k / 250k), `ExportArchiveService`. |
 | `Shared/Reminders/**` (Increment 3) | Pure 7-day notification plan builder, `ReminderScheduler`, notification action handler, digest plan, `AppLockController`, content privacy setting. |
 | `Shared/Food/**`, `Shared/Diet/**` (Increment 4) | IFCT catalog/search, household measures, Open Food Facts client + cache, custom foods, food log service. |
 | `Shared/Health/**` (Increments 5–6) | Body metrics, workouts, cycle engine (period runs, prediction), medications + adherence engine, journal entries/tags/search. |
-| `supabase/**` (Increment 2) | `migrations` (records table, RLS, LWW trigger, sequence), `functions/delete-account`, `tests` (pgTAP), `config.toml`. |
+| `supabase/**` (Increment 2, shipped) | `migrations/0001_records.sql` (records table, sequence, index, hardened LWW trigger, RLS, explicit grants), `functions/delete-account/index.ts`, `tests/0001_records_rls_lww_test.sql` (pgTAP), `config.toml`. |
 | `resources` / bundled seed (Increment 4) | `habito/Resources/ifct/foods.json`, `household-measures.json`; `scripts/ingest-ifct.mjs`. |
-| `HabitoCoreTests/**`, `HabitoUITests/**` | Unit (Swift Testing) and UI (XCUITest) suites per ticket folder. |
+| `HabitoCoreTests/**`, `HabitoUITests/**` | Unit (Swift Testing, incl. `HabitoCoreTests/{Auth,Sync,ExportImport}/**`) and UI (XCUITest, incl. `HabitoUITests/{AuthSync,Journeys/Inc2JourneysTests.swift}`) suites. |
 | `README.md`, `LICENSE`, `docs/**` | Increment 1 docs ticket creates them; every increment's docs ticket updates them and moves ADRs into `docs/adr/`. |
 
 ## Data model
@@ -141,7 +144,37 @@ create table public.records (
   primary key (user_id, collection, id)
 );
 create index records_pull_idx on public.records (user_id, server_seq);
+
+create or replace function public.records_apply_lww()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_op = 'UPDATE' then
+    if new.updated_at < old.updated_at
+       or (new.updated_at = old.updated_at and new.device_id collate "C" <= old.device_id collate "C") then
+      return old;
+    end if;
+  end if;
+
+  new.server_seq := nextval('public.records_seq');
+  return new;
+end;
+$$;
+
+create trigger records_lww_trigger
+  before insert or update on public.records
+  for each row
+  execute function public.records_apply_lww();
+
 alter table public.records enable row level security;
+
+revoke all on table public.records from public, anon, authenticated;
+revoke all on sequence public.records_seq from public, anon, authenticated;
+
+grant select, insert, update on table public.records to authenticated;
+grant usage on sequence public.records_seq to authenticated;
 
 create policy records_select_own on public.records for select to authenticated
   using (user_id = (select auth.uid()));
@@ -156,12 +189,12 @@ A `before insert or update` trigger assigns `new.server_seq = nextval('public.re
 
 ## Contracts
 
-- **`AppEnvironment`** (Shared/Support, Sendable): `appGroupID: String`, `supabaseHost: String?`, `supabaseAnonKey: String?`, `isCloudConfigured: Bool`. Read from Info.plist keys populated by `Config/Shared.xcconfig` (`HABITO_APP_GROUP_ID`) and optional `Local.xcconfig` (`HABITO_SUPABASE_HOST`, `HABITO_SUPABASE_ANON_KEY`). Empty/missing keys mean guest-only mode; never fatal.
+- **`AppEnvironment`** (Shared/Support, Sendable): `appGroupID: String`, `supabaseHost: String?`, `supabaseAnonKey: String?`, `isCloudConfigured: Bool`, `supabaseURL: URL?`. Read from Info.plist keys populated by `Config/Shared.xcconfig` (`HABITO_APP_GROUP_ID`) and optional `Local.xcconfig` (`HABITO_SUPABASE_HOST`, `HABITO_SUPABASE_ANON_KEY`). `supabaseURL` prepends `https://` when omitted (because `.xcconfig` treats `//` as a comment) and allows `http://` only for loopback hosts (`localhost`, `127.0.0.1`, `::1`, `[::1]`). Empty/missing keys mean guest-only mode; never fatal.
 - **Services (Shared/Store)**: synchronous main-context APIs used by UI and intents; all throw `ValidationError` / `StoreError` carrying safe user messages. Signatures for Increment 1: `HabitRepository.createHabit/updateHabit/deleteHabit/setGroupMembership/reorderGroups/reorderHabits/addStep/updateStep/deleteStep/reorderSteps/createGroup/updateGroup/deleteGroup`; `CheckInService.toggleBinary/setQuantity(add:)/setQuantity(exact:)/logQuit/toggleStep/setNote`; each stamps `updatedAt = clock.now()`, `modifiedByDeviceID = deviceID`, `isDirty = true`.
 - **`Clock` / `DateProvider`**: `now() -> Date`; engines also take `Calendar` (local time zone, ISO Monday week) and `today: DayKey`, so tests pin time and DST.
 - **`DayKey`**: `yyyy-MM-dd` in the device-local calendar; `dayKey(for: Date, calendar:)`, `date(calendar:)`, comparison; week ranges Monday–Sunday via a Gregorian calendar with `firstWeekday = 2` and the device time zone, day arithmetic via `Calendar.date(byAdding: .day, ...)` (never 86 400 s).
 - **Supabase REST**: table `records` as above; auth endpoints through `supabase-swift` (`AuthClient`); Edge Function `POST /functions/v1/delete-account` with the user's bearer token, response `200 {"deleted": true}` or `401`/`500` with a generic message. Edge Function derives the user id only from the verified JWT; it accepts no user id from the body.
-- **Deep links**: URL scheme `habito`; `habito://today` opens Today; `habito://auth/reset` and `habito://auth/confirm` are Supabase redirect URLs handled by `AuthService.handle(url:)`. Info.plist `CFBundleURLTypes` registered in Increment 1 (harmless before auth ships).
+- **Deep links**: URL scheme `habito`; `RootView` forwards incoming URLs to `AccountSyncCoordinator.handleDeepLink(_:)`. `habito://today` opens Today; `habito://auth/confirm` and `habito://auth/reset` are Supabase redirect URLs handled by `AuthService.handle(url:)`. Info.plist `CFBundleURLTypes` is registered.
 - **Notifications (Increment 3)**: categories `HABIT_BINARY` (Mark done, Snooze 1 hour), `HABIT_QUIT` (Mark clean, Snooze 1 hour), `HABIT_ROUTINE` (Mark done, Snooze 1 hour), `HABIT_QUANTITY` (Mark done, Snooze 1 hour), `MED_DOSE` (Taken, Skipped, Snooze 1 hour), `DIGEST` (open only). Identifiers deterministic: `habit-<habitID>-<dayKey>-<slot>`, `med-<medID>-<dayKey>-<timeMinutes>`, `snooze-<sourceID>`, `digest-morning`, `digest-evening`.
 - **App Intents (Increment 3+)**: `CheckInHabitIntent(habitID, date = today)`, `UndoCheckInIntent(habitID, date = today)`, `TodaySummaryIntent` (returns due/completed/remaining + item names), `LogWaterIntent(amountMl = 250)` (Increment 5), `AppendJournalIntent(text)` (Increment 6). They call the same services as the UI; errors are `LocalizedError` with safe messages.
 - **Export archive (Increment 2)**: `{"format":"habito-export","schemaVersion":1,"exportedAt":"ISO-8601","appVersion":"1.0 (1)","collections":{"habits":[...],"food_entries":[...]}}`; each record is the synced payload plus `id` and `updatedAt` (no `deletedAt`, `isDirty`, `modifiedByDeviceID`). Import accepts only `format == habito-export`, `schemaVersion == 1`, known collections, bounded counts/sizes and typed fields; unknown fields ignored.
@@ -273,6 +306,14 @@ Anonymous internet caller (anon key only); authenticated user (legitimate tenant
 | Dev ingest | Compromised npm package version | Version pinned; tarball resolved from the pinned lockfile; generated seed committed and reviewed; runtime has no npm dependency; audit recorded | Inc 4 |
 | OS logs | Sensitive content in logs/errors | `OSLog` with `.private` for any user-derived value or no logging at all; error messages use fixed safe text; security review greps for logging | T-09, Inc 2 security |
 
+### Open follow-ups (T-17 security audit & wiring)
+
+- Wire `supabase-swift` into `habito.xcodeproj/project.xcproj` (currently `SupabaseAuthClient` is `#if canImport(Supabase)` gated) and wire a production `SupabaseSyncTransport` into `AccountSyncCoordinator.syncNow()`.
+- Update `SupabaseAuthClient.init?(environment:)` to reuse `environment.supabaseURL` (avoiding duplicate URL construction and enforcing loopback-only `http://`).
+- Validate pulled remote payloads in `SyncEngine` against domain rules (`HabitValidator`) before applying.
+- Add a clock-skew guard for client timestamps in LWW sync.
+- Pin the `jsr:@supabase/supabase-js@2` specifier in `supabase/functions/delete-account/index.ts` to an exact version.
+
 ### Data classification, retention and least privilege
 
 - Sensitive: all health/cycle/journal/habit content and tokens. Stored locally in the protected App Group container; in cloud only in the user's own Supabase project's `records` table behind RLS. Never sent to analytics (none exist). Only search terms/barcodes leave for Open Food Facts.
@@ -323,7 +364,7 @@ High-risk `build` tickets (T-02, T-05, and their later equivalents) receive inde
 ## Rollout and rollback
 
 - Release 1.0 is source-distributed; no existing production data or API consumers. Increments land sequentially on `main` via `xf/habito-v1/integration` (one PR per increment, merged after its Ship gate). The app stays runnable after every increment.
-- Supabase migrations (Increment 2) are additive and forward-only: `0001_records.sql` (table, sequence, index, RLS, LWW trigger), `0002_delete_account.sql` (any grants/function config); applied by `npx supabase db push` or SQL editor; rollback on a personal project is dropping the table/function or reverting to a backup; README documents it.
+- Supabase migrations (Increment 2) are additive and forward-only: `0001_records.sql` (table, sequence, index, hardened LWW trigger, RLS, explicit grants); applied by `npx supabase db push` or SQL editor; rollback on a personal project is dropping the table/function or reverting to a backup; README documents it.
 - Feature exposure uses the static `AppSection`/module availability list (no remote flags): Today/Insights/Settings in Increment 1; Health in Increment 4; Journal in Increment 6; Settings sections appear with their increments.
 - Watch for: SwiftData migration failures (additive schemas only), sync error logs surfaced in UI, accessibility regressions in E2E. No hosted CI to watch.
 - Rollback: revert the increment branch (git revert of its merge commits) and redeploy nothing on device; cloud data remains owned by each builder and is not destroyed by reverting app code.

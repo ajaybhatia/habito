@@ -1,0 +1,183 @@
+import SwiftUI
+
+struct SyncSection: View {
+    @Environment(AccountSyncCoordinator.self) private var accountSync
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isSyncing: Bool {
+        if case .syncing = accountSync.syncState {
+            return true
+        }
+        return false
+    }
+
+    private var canSyncNow: Bool {
+        accountSync.isCloudConfigured
+            && accountSync.session != nil
+            && !isSyncing
+            && !accountSync.isBusy
+    }
+
+    private var statusBadgeTitle: String {
+        guard accountSync.isCloudConfigured else {
+            return "Local Only"
+        }
+        guard accountSync.session != nil else {
+            return "Signed Out"
+        }
+        switch accountSync.syncState {
+        case .signedOut:
+            return "Signed Out"
+        case .idle:
+            return accountSync.pendingCount > 0 ? "Pending" : "Up to Date"
+        case .syncing:
+            return "Syncing"
+        case .offline:
+            return "Offline"
+        case .pausedUnauthorized:
+            return "Sign In Needed"
+        case .error:
+            return "Sync Failed"
+        }
+    }
+
+    private var statusBadgeTint: Color {
+        guard accountSync.isCloudConfigured, accountSync.session != nil else {
+            return Color(.habitoTextSecondary)
+        }
+        switch accountSync.syncState {
+        case .signedOut:
+            return Color(.habitoTextSecondary)
+        case .idle:
+            return accountSync.pendingCount > 0 ? Color(.habitAmber) : Color(.habitForest)
+        case .syncing:
+            return .accentColor
+        case .offline:
+            return Color(.habitAmber)
+        case .pausedUnauthorized, .error:
+            return Color(.habitCoral)
+        }
+    }
+
+    private var syncErrorText: String? {
+        if let message = accountSync.syncErrorMessage, !message.isEmpty {
+            return message
+        }
+        switch accountSync.syncState {
+        case .pausedUnauthorized:
+            return "Your session expired. Sign in again to resume syncing."
+        case .offline:
+            return "Network unavailable. Changes stay queued locally."
+        case .error(let message):
+            return message.isEmpty ? "Sync could not be completed. Please try again." : message
+        case .signedOut, .idle, .syncing:
+            return nil
+        }
+    }
+
+    var body: some View {
+        Section {
+            statusRow
+
+            lastSyncedRow
+
+            pendingRow
+
+            Button {
+                Task {
+                    await accountSync.syncNow()
+                }
+            } label: {
+                HStack(spacing: HabitoSpacing.sm) {
+                    if isSyncing {
+                        ProgressView()
+                            .controlSize(.small)
+                            .accessibilityHidden(true)
+                    } else {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .accessibilityHidden(true)
+                    }
+                    Text(isSyncing ? "Syncing…" : "Sync Now")
+                }
+                .frame(maxWidth: .infinity, minHeight: HabitoMetrics.minTapTarget, alignment: .leading)
+                .contentShape(.rect)
+            }
+            .disabled(!canSyncNow)
+            .accessibilityIdentifier("settings.sync.syncNow")
+
+            if let errorText = syncErrorText {
+                Text(errorText)
+                    .font(.footnote)
+                    .foregroundStyle(Color(.habitCoral))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("settings.sync.error")
+            }
+        } header: {
+            Text("Sync")
+                .accessibilityIdentifier("settings.sync.section")
+        }
+        .animation(reduceMotion ? nil : .default, value: accountSync.syncState)
+    }
+
+    private var statusRow: some View {
+        labeledRow(title: "Status", identifier: "settings.sync.status") {
+            HabitoBadge(text: statusBadgeTitle, tint: statusBadgeTint)
+        }
+    }
+
+    private var lastSyncedRow: some View {
+        labeledRow(title: "Last Synced", identifier: "settings.sync.lastSynced") {
+            lastSyncedValueText
+                .foregroundStyle(dynamicTypeSize.isAccessibilitySize ? Color(.habitoTextPrimary) : Color(.habitoTextSecondary))
+                .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
+        }
+    }
+
+    @ViewBuilder
+    private var lastSyncedValueText: some View {
+        if let lastSyncedAt = accountSync.lastSyncedAt {
+            Text(lastSyncedAt, format: .dateTime.month(.abbreviated).day().hour().minute())
+        } else {
+            Text("Never")
+        }
+    }
+
+    private var pendingRow: some View {
+        labeledRow(title: "Pending Changes", identifier: "settings.sync.pendingCount") {
+            Text("\(accountSync.pendingCount)")
+                .foregroundStyle(dynamicTypeSize.isAccessibilitySize ? Color(.habitoTextPrimary) : Color(.habitoTextSecondary))
+                .monospacedDigit()
+        }
+    }
+
+    @ViewBuilder
+    private func labeledRow<Value: View>(
+        title: String,
+        identifier: String,
+        @ViewBuilder value: () -> Value
+    ) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: HabitoSpacing.xs) {
+                Text(title)
+                    .font(.subheadline)
+                    .foregroundStyle(Color(.habitoTextSecondary))
+                value()
+                    .font(.body)
+            }
+            .frame(maxWidth: .infinity, minHeight: HabitoMetrics.minTapTarget, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier(identifier)
+        } else {
+            HStack(spacing: HabitoSpacing.sm) {
+                Text(title)
+                    .foregroundStyle(Color(.habitoTextPrimary))
+                Spacer(minLength: HabitoSpacing.sm)
+                value()
+            }
+            .frame(minHeight: HabitoMetrics.minTapTarget)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier(identifier)
+        }
+    }
+}

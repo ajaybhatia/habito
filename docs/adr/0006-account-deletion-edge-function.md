@@ -1,8 +1,8 @@
 # ADR 0006: Account deletion through the `delete-account` Edge Function
 
-Status: proposed
+Status: accepted
 Date: 2026-12-20
-Decided by: Ajay Bhatia — Approved at launch gate G-01 (2026-12-20); exercised in Increment 2
+Decided by: Ajay Bhatia — Approved at launch gate G-01 (2026-12-20); shipped in Increment 2 (`supabase/functions/delete-account/index.ts`, `verify_jwt = true`)
 
 ## Context
 

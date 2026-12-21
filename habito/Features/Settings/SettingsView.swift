@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 struct SettingsView: View {
@@ -20,6 +21,12 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            AccountSection()
+
+            SyncSection()
+
+            BackupSection()
+
             Section("Appearance") {
                 ForEach(AppAppearance.allCases) { option in
                     let isSelected = appearanceStore.appearance == option
@@ -75,8 +82,12 @@ struct SettingsView: View {
 }
 
 #Preview {
-    NavigationStack {
-        SettingsView()
-            .environment(AppearanceStore(defaults: .standard))
+    if let store = try? HabitoStore.makeContainer(appGroupID: AppEnvironment.defaultAppGroupID, inMemory: true) {
+        NavigationStack {
+            SettingsView()
+                .modelContainer(store.container)
+                .environment(AppearanceStore(defaults: .standard))
+                .environment(AccountSyncCoordinator(environment: AppEnvironment(), modelContainer: store.container))
+        }
     }
 }

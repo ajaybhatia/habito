@@ -11,6 +11,7 @@ struct HabitoApp: App {
     private let modelContainer: ModelContainer?
     private let storeError: StoreError?
     @State private var appearanceStore: AppearanceStore
+    @State private var accountSync: AccountSyncCoordinator?
 
     init() {
         let env = AppEnvironment.fromBundle()
@@ -26,15 +27,22 @@ struct HabitoApp: App {
             #endif
             self.modelContainer = store.container
             self.storeError = nil
+            _accountSync = State(
+                initialValue: AccountSyncCoordinator(
+                    environment: env,
+                    modelContainer: store.container
+                )
+            )
         } catch {
             self.modelContainer = nil
             self.storeError = (error as? StoreError) ?? .containerCreationFailed
+            _accountSync = State(initialValue: nil)
         }
     }
 
     var body: some Scene {
         WindowGroup {
-            if let modelContainer {
+            if let modelContainer, let accountSync {
                 Group {
                     #if DEBUG
                     if ProcessInfo.processInfo.arguments.contains("-habitoDebugHabitsView") {
@@ -51,6 +59,7 @@ struct HabitoApp: App {
                 .modelContainer(modelContainer)
                 .environment(\.appEnvironment, environment)
                 .environment(appearanceStore)
+                .environment(accountSync)
                 .preferredColorScheme(appearanceStore.appearance.colorScheme)
             } else {
                 ContentUnavailableView(
