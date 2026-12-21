@@ -267,9 +267,10 @@ nonisolated final class JourneysTests: XCTestCase {
             },
             "Initial routine accessibilityValue should be '0 of 2 steps' (got '\(JourneyHelpers.valueString(of: routineExpand))')"
         )
-        routineExpand.tap()
-
         let stepButtons = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "today.routine.step."))
+        if !JourneyHelpers.waitForPredicate(timeout: 1, { stepButtons.count >= 2 }) {
+            routineExpand.tap()
+        }
         if !JourneyHelpers.waitForPredicate(timeout: 2, { stepButtons.count >= 2 }) {
             todayScroll.swipeUp()
         }
