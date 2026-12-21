@@ -42,12 +42,11 @@ create trigger records_lww_trigger
 
 alter table public.records enable row level security;
 
-revoke all on table public.records from anon;
-revoke all on sequence public.records_seq from anon;
-revoke delete on table public.records from authenticated;
+revoke all on table public.records from public, anon, authenticated;
+revoke all on sequence public.records_seq from public, anon, authenticated;
 
 grant select, insert, update on table public.records to authenticated;
-grant usage, select on sequence public.records_seq to authenticated;
+grant usage on sequence public.records_seq to authenticated;
 
 create policy records_select_own on public.records
   for select to authenticated

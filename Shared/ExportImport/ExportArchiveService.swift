@@ -50,6 +50,14 @@ nonisolated struct ArchiveValidationError: Error, Equatable, Sendable, Localized
     var errorDescription: String? { message }
 }
 
+nonisolated struct ArchiveValidationErrorList: Error, Equatable, Sendable {
+    let errors: [ArchiveValidationError]
+
+    init(_ errors: [ArchiveValidationError]) {
+        self.errors = errors
+    }
+}
+
 nonisolated enum ExportArchiveError: Error, Equatable, Sendable, LocalizedError {
     case validationFailed([ArchiveValidationError])
     case storeError(StoreError)
@@ -207,35 +215,35 @@ nonisolated struct HabitoExportArchive: Codable, Equatable, Sendable {
 
 /// Pure validation helper (nonisolated so tests/callers can validate off MainActor).
 nonisolated enum ExportArchiveValidator {
-    static func validateAndDecode(_ data: Data) -> Result<HabitoExportArchive, [ArchiveValidationError]> {
+    static func validateAndDecode(_ data: Data) -> Result<HabitoExportArchive, ArchiveValidationErrorList> {
         guard data.count <= ExportArchiveLimits.maxArchiveBytes else {
-            return .failure([
+            return .failure(ArchiveValidationErrorList([
                 ArchiveValidationError(
                     code: .payloadTooLarge,
                     message: "Archive exceeds maximum allowed size."
                 )
-            ])
+            ]))
         }
 
         let rawObject: Any
         do {
             rawObject = try JSONSerialization.jsonObject(with: data, options: [])
         } catch {
-            return .failure([
+            return .failure(ArchiveValidationErrorList([
                 ArchiveValidationError(
                     code: .corruptJSON,
                     message: "Archive is not valid JSON."
                 )
-            ])
+            ]))
         }
 
         guard let root = rawObject as? [String: Any] else {
-            return .failure([
+            return .failure(ArchiveValidationErrorList([
                 ArchiveValidationError(
                     code: .corruptJSON,
                     message: "Archive root must be a JSON object."
                 )
-            ])
+            ]))
         }
 
         var errors: [ArchiveValidationError] = []
@@ -282,7 +290,7 @@ nonisolated enum ExportArchiveValidator {
                 code: root["collections"] == nil ? .missingField : .invalidFieldType,
                 message: "Archive collections must be a JSON object."
             ))
-            return .failure(errors)
+            return .failure(ArchiveValidationErrorList(errors))
         }
 
         let decoder = SyncDateCodec.makeDecoder()
@@ -407,7 +415,7 @@ nonisolated enum ExportArchiveValidator {
         }
 
         if !errors.isEmpty {
-            return .failure(errors)
+            return .failure(ArchiveValidationErrorList(errors))
         }
 
         guard let format,
@@ -415,12 +423,12 @@ nonisolated enum ExportArchiveValidator {
               let parsedExportedAt,
               let appVersion
         else {
-            return .failure([
+            return .failure(ArchiveValidationErrorList([
                 ArchiveValidationError(
                     code: .missingField,
                     message: "Archive is missing required header fields."
                 )
-            ])
+            ]))
         }
 
         return .success(
@@ -602,7 +610,7 @@ enum ExportArchiveService {
         return try encode(archive)
     }
 
-    nonisolated static func validateAndDecode(_ data: Data) -> Result<HabitoExportArchive, [ArchiveValidationError]> {
+    nonisolated static func validateAndDecode(_ data: Data) -> Result<HabitoExportArchive, ArchiveValidationErrorList> {
         ExportArchiveValidator.validateAndDecode(data)
     }
 
@@ -615,8 +623,8 @@ enum ExportArchiveService {
         now: Date
     ) throws -> ImportSummary {
         switch validateAndDecode(data) {
-        case .failure(let errors):
-            throw ExportArchiveError.validationFailed(errors)
+        case .failure(let failure):
+            throw ExportArchiveError.validationFailed(failure.errors)
         case .success(let archive):
             return try apply(archive, mode: mode, into: context, deviceID: deviceID, now: now)
         }
