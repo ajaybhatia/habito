@@ -14,3 +14,10 @@ build/
 
 # macOS
 .DS_Store
+
+# Local agent / workflow tooling
+.xtremeflow/
+.agents/
+.opencode/
+AGENTS.md
+skills-lock.json

@@ -2,7 +2,7 @@
 
 Status: proposed
 Date: 2026-12-20
-Decided by: Ajay Bhatia (pending launch gate; exercised in Increment 4)
+Decided by: Ajay Bhatia — Approved at launch gate G-01 (2026-12-20); exercised in Increment 4
 
 ## Context
 

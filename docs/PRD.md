@@ -1,7 +1,7 @@
 # Habito — local-first habit & health tracker (v1)
 
 Status: approved at launch gate G-01 (2026-12-20)
-Tracking issue: #1 — https://github.com/ajaybhatia/habito/issues/1 (local mirror `.xtremeflow/habito-v1/tickets/`)
+Tracking issue: #1 — https://github.com/ajaybhatia/habito/issues/1
 
 ## Problem and goal
 
@@ -259,7 +259,7 @@ Today is the daily timeline for everything due on the device-local date, with ch
 
 ### R-22 Security, privacy and data lifecycle
 
-- [ ] AC-22.1 AC-22.1 The local store sits in the App Group container under iOS data protection, and habit, journal or health content, notes and tokens are never written to system logs or error messages.
+- [ ] AC-22.1 The local store sits in the App Group container under iOS data protection, and habit, journal or health content, notes and tokens are never written to system logs or error messages.
 - [ ] AC-22.2 Every cloud table has row-level security: anonymous requests and another authenticated user can neither read nor insert, update or delete another user's rows; tests against local Supabase prove it.
 - [ ] AC-22.3 The `delete-account` Edge Function accepts only a valid user token, deletes only that user's rows and auth user, rejects missing or invalid tokens with 401, and never exposes the service-role key.
 - [ ] AC-22.4 No secret (service-role key, user token, signing secret) exists in repository files or git history; `Local.xcconfig` is gitignored and the example holds placeholders; the anon key is the only client credential.
