@@ -77,6 +77,21 @@ enum HabitoStore {
         }
     }
 
+    static func wipeAllUserData(in context: ModelContext, cursorStore: SyncCursorStore) throws {
+        do {
+            try context.delete(model: RoutineStepCheckIn.self)
+            try context.delete(model: HabitCheckIn.self)
+            try context.delete(model: RoutineStep.self)
+            try context.delete(model: Habit.self)
+            try context.delete(model: HabitGroup.self)
+        } catch {
+            context.rollback()
+            throw StoreError.saveFailed
+        }
+        try StoreHelpers.saveOrRollback(context)
+        cursorStore.reset()
+    }
+
     private static func applyProtection(to url: URL, fileManager: FileManager) throws {
         let path = url.path(percentEncoded: false)
         if fileManager.fileExists(atPath: path) {
