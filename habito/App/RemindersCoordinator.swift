@@ -99,6 +99,7 @@ final class RemindersCoordinator: NSObject, UNUserNotificationCenterDelegate {
 
     func setContentPrivacyEnabled(_ enabled: Bool) async {
         settingsStore.isContentPrivacyEnabled = enabled
+        WidgetReloadHelper.reloadAllTimelines()
         await reconcile()
     }
 
@@ -161,6 +162,7 @@ final class RemindersCoordinator: NSObject, UNUserNotificationCenterDelegate {
             actionIdentifier: actionIdentifier,
             userInfo: userInfo
         ), result != .ignored {
+            WidgetReloadHelper.reloadAllTimelines()
             await reconcile()
         }
     }

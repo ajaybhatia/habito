@@ -32,13 +32,16 @@ struct HabitRemindersSection: View {
 
                     Spacer(minLength: HabitoSpacing.sm)
 
-                    Button("Remove reminder", systemImage: "minus.circle.fill") {
+                    Button {
                         reminderTimes.removeAll { $0 == time }
+                    } label: {
+                        Label("Remove reminder", systemImage: "minus.circle.fill")
+                            .labelStyle(.iconOnly)
+                            .frame(minWidth: HabitoMetrics.minTapTarget, minHeight: HabitoMetrics.minTapTarget)
+                            .contentShape(.rect)
                     }
-                    .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
                     .foregroundStyle(Color(.habitCoral))
-                    .frame(minWidth: HabitoMetrics.minTapTarget, minHeight: HabitoMetrics.minTapTarget)
                     .accessibilityIdentifier("habits.editor.reminder.remove.\(index)")
                 }
             }
@@ -55,13 +58,16 @@ struct HabitRemindersSection: View {
 
                 Spacer(minLength: HabitoSpacing.sm)
 
-                Button("Add Reminder", systemImage: "plus.circle.fill") {
+                Button {
                     let time = ReminderTime(pickerDate: draftDate)
                     reminderTimes = Array(Set(reminderTimes + [time])).sorted()
+                } label: {
+                    Label("Add Reminder", systemImage: "plus.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minWidth: HabitoMetrics.minTapTarget, minHeight: HabitoMetrics.minTapTarget)
+                        .contentShape(.rect)
                 }
-                .font(.subheadline.weight(.semibold))
                 .buttonStyle(.borderless)
-                .frame(minHeight: HabitoMetrics.minTapTarget)
                 .accessibilityIdentifier("habits.editor.reminder.add")
             }
         } header: {

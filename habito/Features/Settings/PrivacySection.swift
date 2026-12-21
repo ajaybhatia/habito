@@ -62,7 +62,7 @@ struct PrivacySection: View {
             Text("Privacy")
                 .accessibilityIdentifier("settings.privacy.section")
         } footer: {
-            Text("Content Privacy hides habit names in notifications on this device.")
+            Text("Content Privacy hides habit names in notifications, widgets, and intent dialogs on this device.")
         }
         .onAppear {
             appLock.refreshAvailability()
