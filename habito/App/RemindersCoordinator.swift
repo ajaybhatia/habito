@@ -57,7 +57,9 @@ final class RemindersCoordinator: NSObject, UNUserNotificationCenterDelegate {
             return
         }
         isConfigured = true
-        UNUserNotificationCenter.current().delegate = self
+        if notificationCenter is SystemNotificationCenter {
+            UNUserNotificationCenter.current().delegate = self
+        }
         await scheduler.registerCategories()
         await refreshAuthorizationStatus()
         await reconcile()

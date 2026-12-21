@@ -408,8 +408,10 @@ struct HabitEditorView: View {
                 savedHabitID = habitID
             }
             let timesToSave = reminderTimes
-            Task {
-                await reminders.setReminderTimes(timesToSave, for: savedHabitID)
+            if !timesToSave.isEmpty || isEditing {
+                Task {
+                    await reminders.setReminderTimes(timesToSave, for: savedHabitID)
+                }
             }
             errorMessage = nil
             dismiss()

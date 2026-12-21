@@ -7,7 +7,8 @@ struct HabitRemindersSection: View {
 
     var body: some View {
         Section {
-            ForEach(Array(reminderTimes.enumerated()), id: \.offset) { index, time in
+            ForEach(reminderTimes, id: \.self) { time in
+                let index = reminderTimes.firstIndex(of: time) ?? 0
                 HStack(spacing: HabitoSpacing.sm) {
                     DatePicker(
                         "Reminder \(index + 1)",
@@ -16,7 +17,9 @@ struct HabitRemindersSection: View {
                             set: { newDate in
                                 let updated = ReminderTime(pickerDate: newDate)
                                 var copy = reminderTimes
-                                copy[index] = updated
+                                if let currentIndex = copy.firstIndex(of: time) {
+                                    copy[currentIndex] = updated
+                                }
                                 reminderTimes = Array(Set(copy)).sorted()
                             }
                         ),
@@ -30,7 +33,7 @@ struct HabitRemindersSection: View {
                     Spacer(minLength: HabitoSpacing.sm)
 
                     Button("Remove reminder", systemImage: "minus.circle.fill") {
-                        reminderTimes.remove(at: index)
+                        reminderTimes.removeAll { $0 == time }
                     }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)

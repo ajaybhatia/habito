@@ -14,8 +14,56 @@ struct RootView: View {
         selectedSection ?? .today
     }
 
+    private var presentedAuthSheet: Binding<AuthSheetRoute?> {
+        Binding(
+            get: { (appLock.isLocked || appLock.showAppSwitcherCover) ? nil : accountSync.activeAuthSheet },
+            set: { newValue in
+                if !appLock.isLocked && !appLock.showAppSwitcherCover {
+                    accountSync.activeAuthSheet = newValue
+                }
+            }
+        )
+    }
+
     var body: some View {
-        @Bindable var accountSync = accountSync
+        ZStack {
+            if appLock.isLocked {
+                PrivacyLockCoverView()
+                    .zIndex(2)
+            } else {
+                mainShell
+                    .opacity(appLock.showAppSwitcherCover ? 0 : 1)
+                    .allowsHitTesting(!appLock.showAppSwitcherCover)
+                    .accessibilityHidden(appLock.showAppSwitcherCover)
+
+                if appLock.showAppSwitcherCover {
+                    AppSwitcherCoverView()
+                        .zIndex(1)
+                }
+            }
+        }
+        .onOpenURL { url in
+            Task {
+                if let section = await accountSync.handleDeepLink(url) {
+                    selectedSection = section
+                }
+            }
+        }
+        .task {
+            await reminders.configure()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            appLock.handleScenePhase(newPhase)
+            if newPhase == .active {
+                appLock.refreshAvailability()
+                Task {
+                    await reminders.reconcile()
+                }
+            }
+        }
+    }
+
+    private var mainShell: some View {
         Group {
             if horizontalSizeClass == .regular {
                 splitShell
@@ -31,14 +79,7 @@ struct RootView: View {
                 )
             }
         }
-        .onOpenURL { url in
-            Task {
-                if let section = await accountSync.handleDeepLink(url) {
-                    selectedSection = section
-                }
-            }
-        }
-        .sheet(item: $accountSync.activeAuthSheet) { sheet in
+        .sheet(item: presentedAuthSheet) { sheet in
             switch sheet {
             case .signIn:
                 AuthSheet()
@@ -48,27 +89,6 @@ struct RootView: View {
                 PasswordResetSheet(mode: .update)
             case .merge(let prompt):
                 SignInMergeSheet(prompt: prompt)
-            }
-        }
-        .overlay {
-            if appLock.isLocked {
-                PrivacyLockCoverView()
-                    .zIndex(2)
-            } else if appLock.showAppSwitcherCover {
-                AppSwitcherCoverView()
-                    .zIndex(1)
-            }
-        }
-        .task {
-            await reminders.configure()
-        }
-        .onChange(of: scenePhase) { _, newPhase in
-            appLock.handleScenePhase(newPhase)
-            if newPhase == .active {
-                appLock.refreshAvailability()
-                Task {
-                    await reminders.reconcile()
-                }
             }
         }
     }
