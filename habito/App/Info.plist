@@ -21,5 +21,7 @@
 	<string>$(HABITO_SUPABASE_ANON_KEY)</string>
 	<key>HabitoSupabaseHost</key>
 	<string>$(HABITO_SUPABASE_HOST)</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Unlock Habito with Face ID to protect your habits and health data.</string>
 </dict>
 </plist>
