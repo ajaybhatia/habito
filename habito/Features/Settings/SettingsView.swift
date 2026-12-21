@@ -27,6 +27,10 @@ struct SettingsView: View {
 
             BackupSection()
 
+            RemindersSection()
+
+            PrivacySection()
+
             Section("Appearance") {
                 ForEach(AppAppearance.allCases) { option in
                     let isSelected = appearanceStore.appearance == option
@@ -88,6 +92,15 @@ struct SettingsView: View {
                 .modelContainer(store.container)
                 .environment(AppearanceStore(defaults: .standard))
                 .environment(AccountSyncCoordinator(environment: AppEnvironment(), modelContainer: store.container))
+                .environment(AppLockController(settings: PrivacySettingsStore(defaults: .standard)))
+                .environment(
+                    RemindersCoordinator(
+                        modelContainer: store.container,
+                        settingsStore: ReminderSettingsStore(defaults: .standard),
+                        deviceID: "preview",
+                        notificationCenter: InMemoryNotificationCenter()
+                    )
+                )
         }
     }
 }

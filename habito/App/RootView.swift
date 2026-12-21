@@ -3,7 +3,10 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(AccountSyncCoordinator.self) private var accountSync
+    @Environment(AppLockController.self) private var appLock
+    @Environment(RemindersCoordinator.self) private var reminders
     @State private var selectedSection: AppSection? = .today
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
@@ -45,6 +48,27 @@ struct RootView: View {
                 PasswordResetSheet(mode: .update)
             case .merge(let prompt):
                 SignInMergeSheet(prompt: prompt)
+            }
+        }
+        .overlay {
+            if appLock.isLocked {
+                PrivacyLockCoverView()
+                    .zIndex(2)
+            } else if appLock.showAppSwitcherCover {
+                AppSwitcherCoverView()
+                    .zIndex(1)
+            }
+        }
+        .task {
+            await reminders.configure()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            appLock.handleScenePhase(newPhase)
+            if newPhase == .active {
+                appLock.refreshAvailability()
+                Task {
+                    await reminders.reconcile()
+                }
             }
         }
     }
@@ -111,5 +135,14 @@ struct RootView: View {
             .environment(\.appEnvironment, environment)
             .environment(AppearanceStore(defaults: .standard))
             .environment(AccountSyncCoordinator(environment: environment, modelContainer: store.container))
+            .environment(AppLockController(settings: PrivacySettingsStore(defaults: .standard)))
+            .environment(
+                RemindersCoordinator(
+                    modelContainer: store.container,
+                    settingsStore: ReminderSettingsStore(defaults: .standard),
+                    deviceID: "preview",
+                    notificationCenter: InMemoryNotificationCenter()
+                )
+            )
     }
 }
