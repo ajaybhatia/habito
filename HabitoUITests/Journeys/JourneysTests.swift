@@ -523,7 +523,7 @@ nonisolated final class JourneysTests: XCTestCase {
 
         XCTAssertTrue(JourneyHelpers.element("habits.view", in: app).waitForExistence(timeout: 5))
         XCTAssertFalse(JourneyHelpers.element("habits.row.\(removeID)", in: app).exists)
-        XCTAssertTrue(JourneyHelpers.element("habits.row.\(keepID)", in: app).exists)
+        XCTAssertTrue(JourneyHelpers.element("habits.row.\(keepID)", in: app).waitForExistence(timeout: 3))
 
         JourneyHelpers.goBack(in: app)
         XCTAssertTrue(JourneyHelpers.element("today.view", in: app).waitForExistence(timeout: 5))

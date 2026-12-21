@@ -183,10 +183,11 @@ nonisolated enum JourneyHelpers {
 
     @MainActor
     static func replaceText(in field: XCUIElement, with text: String) {
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        field.tap()
         if let existing = field.value as? String, !existing.isEmpty {
             let placeholder = field.placeholderValue ?? ""
-            if existing != placeholder {
+            if existing != placeholder || existing == "1" {
+                field.doubleTap()
                 let deleteString = String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count + 2)
                 field.typeText(deleteString)
             }
