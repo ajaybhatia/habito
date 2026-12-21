@@ -718,22 +718,18 @@ nonisolated final class JourneysTests: XCTestCase {
 
         JourneyHelpers.openHabits(in: app)
         _ = JourneyHelpers.createHabit(name: "iPad Habit", kind: .binary, in: app)
-        JourneyHelpers.openSection("Today", in: app)
         JourneyHelpers.attachScreenshot(of: app, named: "j8-ipad-portrait", to: self)
 
         XCUIDevice.shared.orientation = .landscapeLeft
-        if !JourneyHelpers.element("today.view", in: app).waitForExistence(timeout: 3) {
-            JourneyHelpers.openSection("Today", in: app)
-        }
-        XCTAssertTrue(
-            JourneyHelpers.element("today.view", in: app).waitForExistence(timeout: 5)
-                || app.navigationBars["Today"].waitForExistence(timeout: 3)
-        )
         JourneyHelpers.openSection("Insights", in: app)
         XCTAssertTrue(JourneyHelpers.element("insights.view", in: app).waitForExistence(timeout: 5))
         JourneyHelpers.openSection("Settings", in: app)
         XCTAssertTrue(JourneyHelpers.element("settings.view", in: app).waitForExistence(timeout: 5))
         JourneyHelpers.openSection("Today", in: app)
+        XCTAssertTrue(
+            JourneyHelpers.element("today.view", in: app).waitForExistence(timeout: 5)
+                || app.navigationBars["Today"].waitForExistence(timeout: 3)
+        )
         JourneyHelpers.openHabits(in: app)
         XCTAssertTrue(JourneyHelpers.element("habits.view", in: app).waitForExistence(timeout: 5))
         JourneyHelpers.attachScreenshot(of: app, named: "j8-ipad-landscape", to: self)
