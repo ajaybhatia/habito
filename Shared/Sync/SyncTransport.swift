@@ -262,7 +262,7 @@ actor InMemorySyncTransport: SyncTransport {
         Self.applyUpsert(candidate, rows: &rows, nextServerSeq: &nextServerSeq)
     }
 
-    private static func applyUpsert(
+    nonisolated private static func applyUpsert(
         _ candidate: SyncRecordDTO,
         rows: inout [RecordKey: SyncRecordDTO],
         nextServerSeq: inout Int64
