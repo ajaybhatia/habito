@@ -332,7 +332,7 @@ nonisolated final class JourneysTests: XCTestCase {
         XCTAssertTrue(noteCount.label.contains("280"), "Note counter should reflect 280 characters")
         JourneyHelpers.element("today.noteSheet.save", in: app).tap()
 
-        let displayedNote = JourneyHelpers.element("today.note.text.\(binaryKey)", in: app)
+        let displayedNote = app.staticTexts["today.note.text.\(binaryKey)"].firstMatch
         JourneyHelpers.scrollTo(displayedNote, in: todayScroll)
         XCTAssertTrue(displayedNote.waitForExistence(timeout: 3))
         XCTAssertTrue(displayedNote.label.contains("end"), "Saved 280-char note should display on Today")
@@ -347,7 +347,7 @@ nonisolated final class JourneysTests: XCTestCase {
         let relaunchedScroll = relaunched.collectionViews.firstMatch.exists
             ? relaunched.collectionViews.firstMatch
             : (relaunched.scrollViews.firstMatch.exists ? relaunched.scrollViews.firstMatch : relaunched.tables.firstMatch)
-        let persistedNote = JourneyHelpers.element("today.note.text.\(binaryKey)", in: relaunched)
+        let persistedNote = relaunched.staticTexts["today.note.text.\(binaryKey)"].firstMatch
         JourneyHelpers.scrollTo(persistedNote, in: relaunchedScroll)
         XCTAssertTrue(persistedNote.waitForExistence(timeout: 5), "Note must persist across relaunch")
         XCTAssertTrue(persistedNote.label.contains("end"))
