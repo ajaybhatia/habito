@@ -23,15 +23,22 @@ A local-first habit and health tracker for iPhone and iPad, built with SwiftUI a
 - **Supabase backend artifacts**: `supabase/config.toml`, hardened `supabase/migrations/0001_records.sql` (RLS, LWW trigger, monotonic `records_seq`, explicit grants), `supabase/tests/0001_records_rls_lww_test.sql` (pgTAP), and `supabase/functions/delete-account/index.ts`.
 - **Versioned backup & restore (`.habito.json`)**: `HabitoExportArchive` (`format = "habito-export"`, `schemaVersion = 1`) with validation limits (50 MB max, 100k per collection, 250k total), plaintext warning, and SwiftUI `.fileExporter`/`.fileImporter` (Merge or Replace with confirmation).
 
+### Increment 3 — Reminders, widgets & lock (shipped)
+
+- **Reminders & Digest**: rolling 7-day local notification plan capped at 60 pending requests (`ReminderPlanBuilder`, `ReminderScheduler`), morning/evening digest defaults (`08:00` / `20:00`), 1-hour snooze, actionable **Mark done** / **Mark clean** responses (`ReminderActionHandler`), and `RemindersCoordinator` acting as `UNUserNotificationCenterDelegate` (reloading widget timelines after non-`.ignored` actions and on Content Privacy changes).
+- **App Lock & Content Privacy**: biometric/passcode lock via `AppLockController` and `LocalAuthenticationClient`, `PrivacyLockCoverView`, `AppSwitcherCoverView`, `ContentPrivacyRedactor` for lock-screen/widget/intent redaction, and `NSFaceIDUsageDescription` in `habito/App/Info.plist`. `RootView` unmounts `mainShell` whenever locked or showing the app-switcher cover.
+- **Widgets & Control Center**: `HabitoWidgets` app extension (`$(HABITO_BUNDLE_ID).widgets`, App Group `group.com.ajaybhatia.habito`) providing Home/Lock Screen widgets, interactive binary check-in (`ToggleBinaryHabitWidgetIntent`), and Control Center `TodayProgressControl`.
+- **Shortcuts & App Intents**: `CheckInHabitIntent`, `UndoCheckInIntent`, `GetTodaySummaryIntent`, and `HabitoShortcutsProvider` backed by `HabitIntentService` sharing the same local SwiftData store and validation rules.
+
 > **Current integration limitations (honesty note):**
 > - `supabase-swift` is **not** yet added to `habito.xcodeproj/project.xcproj`, so `SupabaseAuthClient` is gated behind `#if canImport(Supabase)` and the project currently builds with zero resolved SPM dependencies.
 > - No production `SupabaseSyncTransport` is wired in `AccountSyncCoordinator.syncNow()` yet.
+> - **Intentional Increment 3 usability trade-offs**: `HabitEntityQuery` surfaces habit names in the Shortcuts picker, and App Lock does not gate widget toggles or App Intents mutations so quick check-ins remain usable from Home Screen and Shortcuts.
 
 ## Roadmap
 
 Later increments build on the same local SwiftData store and shared service layer:
 
-- **Increment 3 — Reminders, widgets & lock (planned)**: rolling 7-day local notifications and digests, Home/Lock Screen widgets, Control Center control, App Intents/Shortcuts, biometric app lock, lock-screen content privacy.
 - **Increment 4 — Indian food & diet (planned)**: ICMR-NIN IFCT 2017 bundled seed with household measures, Open Food Facts search and barcode lookup, custom foods, meal diary, daily macro goals.
 - **Increment 5 — Body, workouts & cycle (planned)**: weight, water, sleep, and mood metrics, workout logging, menstrual cycle tracking and prediction.
 - **Increment 6 — Medications, journal & polish (planned)**: medication schedules and adherence, Markdown journal with tags and search, final v1 docs and polish.
@@ -49,12 +56,13 @@ Later increments build on the same local SwiftData store and shared service laye
 
 | Path | Purpose |
 |---|---|
-| `Shared/` | Platform-light domain layer compiled into `habito` and hostless `HabitoCoreTests` (and widgets from Increment 3). Contains `Support/`, `Models/`, `Schedule/`, `Store/`, `Stats/`, `Auth/`, `Sync/`, `ExportImport/`. |
-| `habito/` | SwiftUI app target: `App/` shell, `DesignSystem/` tokens and shared views, `Features/` (`Today`, `Habits`, `History`, `Insights`, `Auth`, `Settings`). |
+| `Shared/` | Platform-light domain layer compiled into `habito`, hostless `HabitoCoreTests`, and `HabitoWidgets`. Contains `Support/`, `Models/`, `Schedule/`, `Store/`, `Stats/`, `Auth/`, `Sync/`, `ExportImport/`, `Reminders/`, `Security/`, `Widgets/`, `Intents/`. |
+| `HabitoWidgets/` | WidgetKit extension target (`HabitoWidgets.appex`, `$(HABITO_BUNDLE_ID).widgets`) providing Home/Lock Screen widgets, `ToggleBinaryHabitWidgetIntent`, and Control Center `TodayProgressControl`. |
+| `habito/` | SwiftUI app target: `App/` shell (including `RemindersCoordinator.swift`), `DesignSystem/` tokens and shared views, `Features/` (`Today`, `Habits`, `History`, `Insights`, `Auth`, `Privacy`, `Settings`). |
 | `supabase/` | Local Supabase config (`config.toml`), SQL migrations (`migrations/0001_records.sql`), pgTAP tests (`tests/0001_records_rls_lww_test.sql`), and `functions/delete-account/index.ts`. |
 | `Config/` | `Shared.xcconfig` defaults and `Local.xcconfig.example` template. `Local.xcconfig` is gitignored. |
-| `HabitoCoreTests/` | Hostless unit test suite using Swift Testing (`import Testing`, `@Test`, `#expect`), including `Auth/`, `Sync/`, and `ExportImport/`. |
-| `HabitoUITests/` | XCUITest end-to-end suite targeting `habito`, including `AuthSync/` and `Journeys/Inc2JourneysTests.swift`. |
+| `HabitoCoreTests/` | Hostless unit test suite using Swift Testing (`import Testing`, `@Test`, `#expect`), including `Auth/`, `Sync/`, `ExportImport/`, `Reminders/`, `Security/`, and `Intents/`. |
+| `HabitoUITests/` | XCUITest end-to-end suite targeting `habito`, including `AuthSync/`, `Journeys/Inc2JourneysTests.swift`, and `Journeys/Inc3JourneysTests.swift`. |
 | `scripts/` | Local verification script (`verify.sh`, supporting `--ui` and `--supabase`). |
 | `docs/` | [ARCHITECTURE.md](docs/ARCHITECTURE.md), [PRD.md](docs/PRD.md), and ADRs in [docs/adr/](docs/adr/). |
 
@@ -186,6 +194,7 @@ xcodebuild build -project habito.xcodeproj -scheme habito \
 ### What is not automatically verified or not yet wired
 
 - **`supabase-swift` SPM wiring**: `supabase-swift` is not yet added to `habito.xcodeproj/project.xcproj`; `SupabaseAuthClient` is gated behind `#if canImport(Supabase)` (zero resolved SPM dependencies today), and no production `SupabaseSyncTransport` is wired in `AccountSyncCoordinator.syncNow()` yet.
+- **Manual device/simulator checks for Increment 3 surfaces**: real-device Face ID/Touch ID biometric prompts, SpringBoard widget and Control Center rendering, live local notification delivery, and Shortcuts app invocation require manual device or simulator verification.
 - **iOS 18 runtime**: no iOS 18 simulator runtime is installed in the development environment (available: iOS 26.5, 27.0, 27.2, 27.3). The iOS 18–25 fallback path is verified by `#available(iOS 26.0, *)` guards, iOS 26.5 builds/smoke tests, and code review.
 - **Physical device signing & file protection**: not part of the automated loop; verified manually.
 - **Hosted CI**: intentionally absent (no GitHub Actions or other CI workflows).

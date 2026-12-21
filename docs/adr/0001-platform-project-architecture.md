@@ -11,7 +11,7 @@ The repository is a fresh Xcode 27.3 template with a JSON project file (`habito.
 ## Decision
 
 - Set `IPHONEOS_DEPLOYMENT_TARGET = 18.0` for all targets and `SWIFT_VERSION = 6.0`, keeping the template's `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` and `SWIFT_APPROACHABLE_CONCURRENCY = YES`.
-- Keep the Xcode 27 JSON project format. Use synced-folder `target-membership` so new files need no project edits, and keep structural edits (test targets in Increment 1, widget extension in Increment 3, package reference in Increment 2) few and each validated with `xcodebuild -list`, `build` and `test`.
+- Keep the Xcode 27 JSON project format. Use synced-folder `target-membership` so new files need no project edits, and keep structural edits (test targets in Increment 1, widget extension `HabitoWidgets` now shipped in Increment 3, package reference for `supabase-swift` still pending) few and each validated with `xcodebuild -list`, `build` and `test`.
 - Organise code as `habito/` (app UI, design system, features) and `Shared/` (models, engines, store services, support), where `Shared/` is compiled into the app target, the hostless `HabitoCoreTests` target and later the widget/intents targets — no local Swift package and no module import.
 - Put identity and configuration in `Config/Shared.xcconfig` with committed defaults and an optional `#include?` of gitignored `Config/Local.xcconfig` (`DEVELOPMENT_TEAM`, `HABITO_BUNDLE_ID`, `HABITO_APP_GROUP_ID`, Supabase host/anon key). Values reach the app via Info.plist keys read by `AppEnvironment`. No team id is committed.
 - Gate every iOS 26+ Liquid Glass API behind `if #available(iOS 26.0, *)` with a standard-material fallback; keep custom glass to at most one surface.
