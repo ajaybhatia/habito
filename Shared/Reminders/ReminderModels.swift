@@ -57,8 +57,7 @@ nonisolated final class ReminderSettingsStore: @unchecked Sendable {
     static let contentPrivacyKey = "privacy.contentPrivacyEnabled"
 
     private let defaults: UserDefaults
-    private let encoder = JSONEncoder()
-    private let decoder = JSONDecoder()
+    private let lock = NSLock()
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
@@ -70,22 +69,26 @@ nonisolated final class ReminderSettingsStore: @unchecked Sendable {
 
     var digestSettings: DigestSettings {
         get {
-            guard let data = defaults.data(forKey: Self.digestKey),
-                  let decoded = try? decoder.decode(DigestSettings.self, from: data)
-            else {
-                return DigestSettings()
+            lock.withLock {
+                guard let data = defaults.data(forKey: Self.digestKey),
+                      let decoded = try? JSONDecoder().decode(DigestSettings.self, from: data)
+                else {
+                    return DigestSettings()
+                }
+                return decoded
             }
-            return decoded
         }
         set {
-            guard let data = try? encoder.encode(newValue) else { return }
-            defaults.set(data, forKey: Self.digestKey)
+            lock.withLock {
+                guard let data = try? JSONEncoder().encode(newValue) else { return }
+                defaults.set(data, forKey: Self.digestKey)
+            }
         }
     }
 
     var isContentPrivacyEnabled: Bool {
-        get { defaults.bool(forKey: Self.contentPrivacyKey) }
-        set { defaults.set(newValue, forKey: Self.contentPrivacyKey) }
+        get { lock.withLock { defaults.bool(forKey: Self.contentPrivacyKey) } }
+        set { lock.withLock { defaults.set(newValue, forKey: Self.contentPrivacyKey) } }
     }
 
     func reminderTimes(for habitID: UUID) -> [ReminderTime] {
@@ -93,24 +96,28 @@ nonisolated final class ReminderSettingsStore: @unchecked Sendable {
     }
 
     func setReminderTimes(_ times: [ReminderTime], for habitID: UUID) {
-        var map = loadRawHabitTimes()
-        let normalized = Array(Set(times)).sorted()
-        if normalized.isEmpty {
-            map.removeValue(forKey: habitID.uuidString)
-        } else {
-            map[habitID.uuidString] = normalized
+        lock.withLock {
+            var map = loadRawHabitTimes()
+            let normalized = Array(Set(times)).sorted()
+            if normalized.isEmpty {
+                map.removeValue(forKey: habitID.uuidString)
+            } else {
+                map[habitID.uuidString] = normalized
+            }
+            saveRawHabitTimes(map)
         }
-        saveRawHabitTimes(map)
     }
 
     func removeReminderTimes(for habitID: UUID) {
-        var map = loadRawHabitTimes()
-        map.removeValue(forKey: habitID.uuidString)
-        saveRawHabitTimes(map)
+        lock.withLock {
+            var map = loadRawHabitTimes()
+            map.removeValue(forKey: habitID.uuidString)
+            saveRawHabitTimes(map)
+        }
     }
 
     func allHabitReminderTimes() -> [UUID: [ReminderTime]] {
-        let raw = loadRawHabitTimes()
+        let raw = lock.withLock { loadRawHabitTimes() }
         var result: [UUID: [ReminderTime]] = [:]
         result.reserveCapacity(raw.count)
         for (key, times) in raw {
@@ -122,7 +129,7 @@ nonisolated final class ReminderSettingsStore: @unchecked Sendable {
 
     private func loadRawHabitTimes() -> [String: [ReminderTime]] {
         guard let data = defaults.data(forKey: Self.habitTimesKey),
-              let decoded = try? decoder.decode([String: [ReminderTime]].self, from: data)
+              let decoded = try? JSONDecoder().decode([String: [ReminderTime]].self, from: data)
         else {
             return [:]
         }
@@ -130,7 +137,7 @@ nonisolated final class ReminderSettingsStore: @unchecked Sendable {
     }
 
     private func saveRawHabitTimes(_ map: [String: [ReminderTime]]) {
-        guard let data = try? encoder.encode(map) else { return }
+        guard let data = try? JSONEncoder().encode(map) else { return }
         defaults.set(data, forKey: Self.habitTimesKey)
     }
 }

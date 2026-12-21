@@ -75,10 +75,7 @@ final class ReminderActionHandler {
                 else {
                     return .ignored
                 }
-                let current = checkIns
-                    .first(where: { $0.deletedAt == nil && $0.habitID == habitID && $0.dayKey == dayKey })?
-                    .value ?? 0
-                try checkInService.setQuantity(habitID: habitID, on: dayKey, exact: max(current, target))
+                try checkInService.setQuantity(habitID: habitID, on: dayKey, exact: target)
             case .quit:
                 guard actionIdentifier == ReminderIdentifiers.markCleanActionID else { return .ignored }
                 try checkInService.logQuit(habitID: habitID, on: dayKey, state: .clean)

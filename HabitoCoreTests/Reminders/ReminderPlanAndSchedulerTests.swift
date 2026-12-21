@@ -6,8 +6,7 @@ struct ReminderPlanAndSchedulerTests {
     private let utc = TimeZone(identifier: "UTC")!
 
     private func makeDate(year: Int, month: Int, day: Int, hour: Int, minute: Int) -> Date {
-        var calendar = DayKey.isoCalendar(timeZone: utc)
-        calendar.timeZone = utc
+        let calendar = DayKey.isoCalendar(timeZone: utc)
         var comps = DateComponents()
         comps.year = year
         comps.month = month
@@ -200,6 +199,40 @@ struct ReminderPlanAndSchedulerTests {
         #expect(habitReminder?.body.contains("secret") == false)
         let privateMorning = privatePlan.first { $0.id == ReminderIdentifiers.digestMorningID(dayKey: today) }
         #expect(privateMorning?.body.contains("1 of 1") == true)
+    }
+
+    @Test func retainedSnoozeIsRedactedWhenContentPrivacyIsEnabled() async throws {
+        let (defaults, suite) = try makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let calendar = DayKey.isoCalendar(timeZone: utc)
+        let now = makeDate(year: 2026, month: 12, day: 21, hour: 9, minute: 0)
+        let today = DayKey.dayKey(for: now, calendar: calendar)
+        let clock = TestClock(now)
+        let settings = ReminderSettingsStore(defaults: defaults)
+        let center = InMemoryNotificationCenter(status: .authorized)
+        let scheduler = ReminderScheduler(
+            notificationCenter: center,
+            settingsStore: settings,
+            clock: clock,
+            calendarProvider: { calendar }
+        )
+
+        let secretHabit = HabitSnapshot(id: UUID(), name: "Take secret medication", kind: .binary, schedule: .daily)
+        let snooze = try await scheduler.scheduleSnooze(habit: secretHabit, dayKey: today, isContentPrivacyEnabled: false)
+        let snoozeID = try #require(snooze?.id)
+        #expect(snooze?.title == "Take secret medication")
+
+        settings.isContentPrivacyEnabled = true
+        try await scheduler.reconcile(habits: [secretHabit], checkIns: [])
+
+        let pending = await center.pendingReminders()
+        let retained = try #require(pending.first { $0.id == snoozeID })
+        #expect(retained.isSnooze)
+        #expect(retained.title == "Reminder")
+        #expect(retained.body == "You have a scheduled item due.")
+        #expect(!retained.title.contains("secret"))
+        #expect(!retained.body.contains("secret"))
     }
 
     @Test func schedulerReconcilesAndClearsWhenDeniedOrDisabled() async throws {

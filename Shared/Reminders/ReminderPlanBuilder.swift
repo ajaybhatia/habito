@@ -41,17 +41,30 @@ nonisolated enum ReminderPlanBuilder {
             ) {
                 continue
             }
-            planned.append(snooze)
+            let content = habitContent(
+                for: habit,
+                steps: steps,
+                stepCheckIns: stepCheckIns,
+                on: dayKey,
+                isContentPrivacyEnabled: isContentPrivacyEnabled
+            )
+            planned.append(
+                ScheduledReminder(
+                    id: snooze.id,
+                    title: content.title,
+                    body: content.body,
+                    fireDate: snooze.fireDate,
+                    categoryIdentifier: snooze.categoryIdentifier,
+                    userInfo: snooze.userInfo,
+                    isSnooze: true
+                )
+            )
         }
 
         for dayOffset in 0..<horizonDays {
             let dayKey = today.addingDays(dayOffset, calendar: calendar)
             let dueHabits = ScheduleEngine.dueHabits(from: activeHabits, on: dayKey, calendar: calendar)
-
-            for habit in dueHabits {
-                let times = Array(Set(reminderTimesByHabit[habit.id] ?? [])).sorted()
-                guard !times.isEmpty else { continue }
-
+            let remainingHabits = dueHabits.filter { habit in
                 if ScheduleEngine.isHabitCompleted(
                     habit: habit,
                     steps: steps,
@@ -59,9 +72,8 @@ nonisolated enum ReminderPlanBuilder {
                     stepCheckIns: stepCheckIns,
                     on: dayKey
                 ) {
-                    continue
+                    return false
                 }
-
                 if ScheduleEngine.isWeeklyTargetMet(
                     habit: habit,
                     steps: steps,
@@ -70,8 +82,14 @@ nonisolated enum ReminderPlanBuilder {
                     weekContaining: dayKey,
                     calendar: calendar
                 ) {
-                    continue
+                    return false
                 }
+                return true
+            }
+
+            for habit in remainingHabits {
+                let times = Array(Set(reminderTimesByHabit[habit.id] ?? [])).sorted()
+                guard !times.isEmpty else { continue }
 
                 for (index, time) in times.enumerated() {
                     let fireDate = time.date(on: dayKey, calendar: calendar)
@@ -104,28 +122,7 @@ nonisolated enum ReminderPlanBuilder {
 
             if digestSettings.isAnyEnabled {
                 let dueCount = dueHabits.count
-                let remainingCount = dueHabits.filter { habit in
-                    if ScheduleEngine.isHabitCompleted(
-                        habit: habit,
-                        steps: steps,
-                        checkIns: checkIns,
-                        stepCheckIns: stepCheckIns,
-                        on: dayKey
-                    ) {
-                        return false
-                    }
-                    if ScheduleEngine.isWeeklyTargetMet(
-                        habit: habit,
-                        steps: steps,
-                        checkIns: checkIns,
-                        stepCheckIns: stepCheckIns,
-                        weekContaining: dayKey,
-                        calendar: calendar
-                    ) {
-                        return false
-                    }
-                    return true
-                }.count
+                let remainingCount = remainingHabits.count
 
                 if digestSettings.morningEnabled {
                     let fireDate = digestSettings.morningTime.date(on: dayKey, calendar: calendar)
@@ -207,9 +204,7 @@ nonisolated enum ReminderPlanBuilder {
             body = "Time to check in."
         case .quantity:
             if let target = habit.quantityTarget, let unit = habit.quantityUnit, !unit.isEmpty {
-                let formatted = target.truncatingRemainder(dividingBy: 1) == 0
-                    ? String(Int(target))
-                    : String(format: "%.1f", target)
+                let formatted = target.formatted(.number.precision(.fractionLength(0...1)))
                 body = "Target: \(formatted) \(unit)."
             } else {
                 body = "Log your progress."
