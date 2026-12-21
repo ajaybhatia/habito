@@ -71,7 +71,9 @@ nonisolated enum JourneyHelpers {
         scrollContainer: XCUIElement? = nil,
         maxSwipes: Int = 8
     ) -> XCUIElement? {
-        let query = elements(withPrefix: prefix, in: app)
+        let query = prefix == "habits.row."
+            ? app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND NOT (identifier BEGINSWITH %@) AND NOT (identifier BEGINSWITH %@)", prefix, "habits.row.moveUp.", "habits.row.moveDown."))
+            : elements(withPrefix: prefix, in: app)
 
         func matchInCurrentHierarchy() -> XCUIElement? {
             let count = query.count
@@ -81,11 +83,13 @@ nonisolated enum JourneyHelpers {
                 if candidate.label.localizedCaseInsensitiveContains(text) {
                     return candidate
                 }
-                let nestedText = candidate.staticTexts.matching(
-                    NSPredicate(format: "label CONTAINS[c] %@", text)
-                ).firstMatch
-                if nestedText.exists {
-                    return candidate
+                if prefix != "habits.row." {
+                    let nestedText = candidate.staticTexts.matching(
+                        NSPredicate(format: "label CONTAINS[c] %@", text)
+                    ).firstMatch
+                    if nestedText.exists {
+                        return candidate
+                    }
                 }
             }
             return nil

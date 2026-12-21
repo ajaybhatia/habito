@@ -220,6 +220,11 @@ nonisolated final class JourneysTests: XCTestCase {
         // 3. Quit check-in: clean -> slip -> clean.
         let quitClean = JourneyHelpers.element("today.quit.clean.\(quitKey)", in: app)
         JourneyHelpers.scrollTo(quitClean, in: todayScroll)
+        if !quitClean.exists || !quitClean.isHittable {
+            for _ in 0..<6 where !quitClean.exists || !quitClean.isHittable {
+                todayScroll.swipeDown()
+            }
+        }
         XCTAssertTrue(quitClean.waitForExistence(timeout: 3))
         let quitCleanBefore = "\(quitClean.isSelected)|\(JourneyHelpers.valueString(of: quitClean))"
         let summaryBeforeQuit = summary.label
