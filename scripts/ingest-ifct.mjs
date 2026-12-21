@@ -91,6 +91,13 @@ function round(value, decimals) {
   return Math.round(value * factor) / factor;
 }
 
+function parseLocalNames(raw) {
+  return raw
+    .split(";")
+    .map((part) => part.trim().replace(/\.+$/, "").trim())
+    .filter(Boolean);
+}
+
 function parseNonNegative(raw, field, id) {
   const num = Number(raw);
   if (raw === "" || !Number.isFinite(num) || num < 0) {
@@ -104,29 +111,36 @@ function validateDataset(foods) {
     throw new Error(`Expected ${EXPECTED_FOOD_COUNT} foods, got ${Array.isArray(foods) ? foods.length : typeof foods}`);
   }
 
-  const byId = new Map();
+  const byCode = new Map();
   for (const food of foods) {
-    if (!food.id || typeof food.id !== "string") throw new Error("Food missing string id");
-    if (byId.has(food.id)) throw new Error(`Duplicate food id: ${food.id}`);
-    if (!food.name || typeof food.name !== "string") throw new Error(`Food ${food.id} missing name`);
-    if (!food.group || typeof food.group !== "string") throw new Error(`Food ${food.id} missing group`);
-    if (!Array.isArray(food.tags)) throw new Error(`Food ${food.id} tags must be an array`);
-    if (!food.per100g || typeof food.per100g !== "object") throw new Error(`Food ${food.id} missing per100g`);
+    if (!food || typeof food !== "object") throw new Error("Food entry must be an object");
+    if (!food.code || typeof food.code !== "string") throw new Error("Food missing string code");
+    if (byCode.has(food.code)) throw new Error(`Duplicate food code: ${food.code}`);
+    if (!food.name || typeof food.name !== "string") throw new Error(`Food ${food.code} missing name`);
+    if (typeof food.scientificName !== "string") throw new Error(`Food ${food.code} scientificName must be a string`);
+    if (!Array.isArray(food.localNames) || food.localNames.some((n) => typeof n !== "string" || n.length === 0)) {
+      throw new Error(`Food ${food.code} localNames must be an array of non-empty strings`);
+    }
+    if (!food.group || typeof food.group !== "string") throw new Error(`Food ${food.code} missing group`);
+    if (!Array.isArray(food.tags) || food.tags.some((t) => typeof t !== "string")) {
+      throw new Error(`Food ${food.code} tags must be an array of strings`);
+    }
+    if (!food.per100g || typeof food.per100g !== "object") throw new Error(`Food ${food.code} missing per100g`);
 
-    for (const key of ["energyKcal", "proteinG", "carbsG", "fatG", "fiberG"]) {
+    for (const key of ["energyKcal", "proteinG", "carbsG", "fatG", "fibreG"]) {
       const val = food.per100g[key];
       if (typeof val !== "number" || !Number.isFinite(val) || val < 0) {
-        throw new Error(`Food ${food.id} invalid per100g.${key}: ${val}`);
+        throw new Error(`Food ${food.code} invalid per100g.${key}: ${val}`);
       }
     }
     if (food.per100g.energyKcal <= 0) {
-      throw new Error(`Food ${food.id} (${food.name}) has non-positive energyKcal: ${food.per100g.energyKcal}`);
+      throw new Error(`Food ${food.code} (${food.name}) has non-positive energyKcal: ${food.per100g.energyKcal}`);
     }
-    byId.set(food.id, food);
+    byCode.set(food.code, food);
   }
 
   for (const check of SPOT_CHECKS) {
-    const food = byId.get(check.id);
+    const food = byCode.get(check.id);
     if (!food) throw new Error(`Spot-check missing food ${check.id}`);
     if (!food.name.toLowerCase().includes(check.nameIncludes)) {
       throw new Error(`Spot-check ${check.id} unexpected name: ${food.name}`);
@@ -146,27 +160,48 @@ function validateDataset(foods) {
     }
   }
 
-  return byId;
+  return byCode;
 }
 
-function validateHouseholdMeasures(byId) {
-  if (!existsSync(MEASURES_PATH)) return;
-  const doc = JSON.parse(readFileSync(MEASURES_PATH, "utf8"));
-  if (!Array.isArray(doc.measures) || doc.measures.length === 0) {
-    throw new Error("household-measures.json must contain a non-empty measures array");
+function validateHouseholdMeasures(byCode) {
+  if (!existsSync(MEASURES_PATH)) {
+    throw new Error(`Missing household measures file: ${MEASURES_PATH}`);
   }
-  for (const entry of doc.measures) {
-    if (!byId.has(entry.foodId)) {
-      throw new Error(`household-measures.json references unknown foodId: ${entry.foodId}`);
+  const doc = JSON.parse(readFileSync(MEASURES_PATH, "utf8"));
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) {
+    throw new Error("household-measures.json must be a JSON object");
+  }
+  if (!doc.meta || typeof doc.meta !== "object" || Array.isArray(doc.meta)) {
+    throw new Error("household-measures.json must contain a meta object");
+  }
+  if (!doc.measures || typeof doc.measures !== "object" || Array.isArray(doc.measures)) {
+    throw new Error("household-measures.json must contain a measures object keyed by food code");
+  }
+  const codes = Object.keys(doc.measures);
+  if (codes.length === 0) {
+    throw new Error("household-measures.json must contain at least one food code");
+  }
+  for (const code of codes) {
+    if (!byCode.has(code)) {
+      throw new Error(`household-measures.json references unknown food code: ${code}`);
     }
-    if (!entry.label || typeof entry.label !== "string") {
-      throw new Error(`household-measures.json entry for ${entry.foodId} missing label`);
+    const entries = doc.measures[code];
+    if (!Array.isArray(entries) || entries.length === 0) {
+      throw new Error(`household-measures.json entries for ${code} must be a non-empty array`);
     }
-    if (typeof entry.grams !== "number" || !Number.isFinite(entry.grams) || entry.grams <= 0) {
-      throw new Error(`household-measures.json entry ${entry.foodId} (${entry.label}) invalid grams: ${entry.grams}`);
-    }
-    if (!entry.sourceNote || typeof entry.sourceNote !== "string") {
-      throw new Error(`household-measures.json entry ${entry.foodId} (${entry.label}) missing sourceNote`);
+    for (const entry of entries) {
+      if (!entry || typeof entry !== "object") {
+        throw new Error(`household-measures.json entry for ${code} must be an object`);
+      }
+      if (!entry.name || typeof entry.name !== "string") {
+        throw new Error(`household-measures.json entry for ${code} missing name`);
+      }
+      if (typeof entry.grams !== "number" || !Number.isFinite(entry.grams) || entry.grams <= 0) {
+        throw new Error(`household-measures.json entry ${code} (${entry.name}) invalid grams: ${entry.grams}`);
+      }
+      if (!entry.sourceNote || typeof entry.sourceNote !== "string") {
+        throw new Error(`household-measures.json entry ${code} (${entry.name}) missing sourceNote`);
+      }
     }
   }
 }
@@ -179,18 +214,30 @@ function checkMode() {
   const parsed = JSON.parse(raw.toString("utf8"));
   const lock = JSON.parse(readFileSync(LOCK_PATH, "utf8"));
 
-  if (!parsed.metadata || typeof parsed.metadata !== "object") {
-    throw new Error("foods.json missing metadata");
+  if (!parsed.meta || typeof parsed.meta !== "object" || Array.isArray(parsed.meta)) {
+    throw new Error("foods.json missing meta object");
   }
-  const byId = validateDataset(parsed.foods);
+  const byCode = validateDataset(parsed.foods);
   const foodsSha256 = sha256Hex(JSON.stringify(parsed.foods));
   const fileSha256 = sha256Hex(raw);
 
-  if (parsed.metadata.foodCount !== parsed.foods.length) {
-    throw new Error(`metadata.foodCount (${parsed.metadata.foodCount}) != foods.length (${parsed.foods.length})`);
+  if (parsed.meta.source !== "ICMR-NIN IFCT 2017") {
+    throw new Error(`meta.source mismatch: got ${JSON.stringify(parsed.meta.source)}`);
   }
-  if (parsed.metadata.sha256 !== foodsSha256) {
-    throw new Error(`metadata.sha256 mismatch: expected ${foodsSha256}, got ${parsed.metadata.sha256}`);
+  if (parsed.meta.dataset !== `${PACKAGES.compositions.name}@${PACKAGES.compositions.version}`) {
+    throw new Error(`meta.dataset mismatch: got ${JSON.stringify(parsed.meta.dataset)}`);
+  }
+  if (parsed.meta.license !== "MIT") {
+    throw new Error(`meta.license mismatch: got ${JSON.stringify(parsed.meta.license)}`);
+  }
+  if (parsed.meta.count !== parsed.foods.length) {
+    throw new Error(`meta.count (${parsed.meta.count}) != foods.length (${parsed.foods.length})`);
+  }
+  if (parsed.meta.sha256 !== foodsSha256) {
+    throw new Error(`meta.sha256 mismatch: expected ${foodsSha256}, got ${parsed.meta.sha256}`);
+  }
+  if (lock.output?.foodCount !== parsed.foods.length) {
+    throw new Error(`lock foodCount mismatch: expected ${lock.output?.foodCount}, got ${parsed.foods.length}`);
   }
   if (lock.output?.foodsSha256 !== foodsSha256) {
     throw new Error(`lock foodsSha256 mismatch: expected ${lock.output?.foodsSha256}, got ${foodsSha256}`);
@@ -199,7 +246,7 @@ function checkMode() {
     throw new Error(`lock fileSha256 mismatch: expected ${lock.output?.fileSha256}, got ${fileSha256}`);
   }
 
-  validateHouseholdMeasures(byId);
+  validateHouseholdMeasures(byCode);
   console.log(`OK: ${parsed.foods.length} foods verified (sha256: ${foodsSha256.slice(0, 12)}…)`);
 }
 
@@ -262,10 +309,10 @@ async function ingestMode() {
         const fatG = parseNonNegative(row.fatce, "fatce", id);
         const fiberG = parseNonNegative(row.fibtg, "fibtg", id);
         return {
-          id,
+          code: id,
           name: row.name.trim(),
           scientificName: row.scie.trim(),
-          localNames: row.lang.trim(),
+          localNames: parseLocalNames(row.lang),
           group: row.grup.trim(),
           tags: row.tags
             .trim()
@@ -276,22 +323,22 @@ async function ingestMode() {
             proteinG: round(proteinG, 2),
             carbsG: round(carbsG, 2),
             fatG: round(fatG, 2),
-            fiberG: round(fiberG, 2),
+            fibreG: round(fiberG, 2),
           },
         };
       });
 
-    const byId = validateDataset(foods);
+    const byCode = validateDataset(foods);
     const foodsSha256 = sha256Hex(JSON.stringify(foods));
 
     const output = {
-      metadata: {
-        source: "ICMR-NIN Indian Food Composition Tables 2017",
-        datasetPackage: `${PACKAGES.compositions.name}@${PACKAGES.compositions.version}`,
-        columnsPackage: `${PACKAGES.columns.name}@${PACKAGES.columns.version}`,
+      meta: {
+        source: "ICMR-NIN IFCT 2017",
+        dataset: `${PACKAGES.compositions.name}@${PACKAGES.compositions.version}`,
         license: "MIT",
         sha256: foodsSha256,
-        foodCount: foods.length,
+        count: foods.length,
+        columnsDataset: `${PACKAGES.columns.name}@${PACKAGES.columns.version}`,
         attribution:
           "Nutrition data from ICMR-NIN Indian Food Composition Tables 2017 (National Institute of Nutrition, Hyderabad). " +
           `Packaged dataset by ${PACKAGES.compositions.name}@${PACKAGES.compositions.version} (MIT).`,
@@ -326,7 +373,7 @@ async function ingestMode() {
     };
     writeFileSync(LOCK_PATH, JSON.stringify(lock, null, 2) + "\n", "utf8");
 
-    validateHouseholdMeasures(byId);
+    validateHouseholdMeasures(byCode);
     console.log(`Wrote ${foods.length} foods to habito/Resources/ifct/foods.json (sha256: ${foodsSha256.slice(0, 12)}…)`);
   } finally {
     rmSync(workDir, { recursive: true, force: true });
