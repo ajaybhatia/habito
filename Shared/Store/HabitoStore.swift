@@ -79,6 +79,9 @@ enum HabitoStore {
 
     static func wipeAllUserData(in context: ModelContext, cursorStore: SyncCursorStore) throws {
         do {
+            try context.delete(model: FoodEntry.self)
+            try context.delete(model: CustomFood.self)
+            try context.delete(model: FoodGoal.self)
             try context.delete(model: RoutineStepCheckIn.self)
             try context.delete(model: HabitCheckIn.self)
             try context.delete(model: RoutineStep.self)
