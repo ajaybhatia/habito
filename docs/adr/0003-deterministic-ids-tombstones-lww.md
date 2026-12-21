@@ -2,7 +2,7 @@
 
 Status: accepted
 Date: 2026-12-20
-Decided by: Ajay Bhatia (pending launch gate)
+Decided by: Ajay Bhatia — Approved at launch gate G-01 (2026-12-20)
 
 ## Context
 

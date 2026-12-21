@@ -1,17 +1,19 @@
 # Design: Habito — local-first habit & health tracker v1
 
-PRD: `.xtremeflow/habito-v1/prd.md`
+PRD: [PRD.md](PRD.md)
 Risk: high
 
 ## Today
 
-The repository is a fresh Xcode 27.3 "app" template at `/Users/ajay/Projects/Personal/habito`:
+Increment 1 delivers a runnable, local-first habit tracker for iPhone and iPad with zero third-party runtime dependencies:
 
-- `habito.xcodeproj/project.xcproj` — Xcode 27's JSON project format (not `.pbxproj`). One app target `habito`, bundle id `com.ajaybhatia.habito`, team `LK476L49AN`, `TARGETED_DEVICE_FAMILY = 1,2`, `IPHONEOS_DEPLOYMENT_TARGET = 27.3`, `SWIFT_VERSION = 5.0`, `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, `SWIFT_APPROACHABLE_CONCURRENCY = YES`, generated Info.plist. Folders are synced by `target-membership`, so Swift files dropped into a member folder are compiled without project edits. There are no packages, no test targets and no xcconfig files.
-- `habito/habitoApp.swift`, `habito/ContentView.swift` — template "Hello, world!" views.
-- `habito/Assets.xcassets` — empty `AppIcon` (three slots) and empty `AccentColor`.
-- Git: branch `main`, one commit `79e42d6 Initial Commit`, no remote, no `.gitignore`. Untracked agent tooling (`.agents/`, `.opencode/`, `AGENTS.md`, `skills-lock.json`) belongs to the human. `.xtremeflow/` is locally ignored.
-- Toolchain: Xcode 27.3, Swift 6.4.4, simulators iOS 26.5 / 27.0 / 27.2 / 27.3 (no iOS 18 runtime), Docker running, no global Supabase CLI, `gh` active account `ajaybhatia`.
+- `habito.xcodeproj/project.xcproj` — Xcode 27 JSON project format with three targets: `habito` (app), `HabitoCoreTests` (hostless Swift Testing bundle), and `HabitoUITests` (XCUITest bundle). Settings: `IPHONEOS_DEPLOYMENT_TARGET = 18.0`, `SWIFT_VERSION = 6.0`, `TARGETED_DEVICE_FAMILY = 1,2`, `PRODUCT_BUNDLE_IDENTIFIER = $(HABITO_BUNDLE_ID)` (with `.core-tests` and `.ui-tests` suffixes for test targets), `CODE_SIGN_ENTITLEMENTS = habito/App/Habito.entitlements`, `INFOPLIST_FILE = habito/App/Info.plist`. Folders are synced by `target-membership`, so Swift files inside a member folder compile without project edits.
+- `Config/Shared.xcconfig` & `Config/Local.xcconfig.example` — Debug and Release reference `Config/Shared.xcconfig` (leaves `DEVELOPMENT_TEAM`, `HABITO_SUPABASE_HOST`, and `HABITO_SUPABASE_ANON_KEY` empty by default; optionally includes gitignored `Config/Local.xcconfig`).
+- `.gitignore` — ignores `Config/Local.xcconfig`, `xcuserdata/`, build artifacts, `.DS_Store`, and local agent/workflow tooling.
+- `scripts/verify.sh` — local verification script building `habito` (`CODE_SIGN_ALLOWED=NO`) and running `HabitoCoreTests` (plus `HabitoUITests` with `--ui`).
+- `habito/App/**`, `habito/DesignSystem/**`, `habito/Features/{Habits,Today,History,Insights,Settings}/**` — adaptive shell (`TabView` / `NavigationSplitView`), design tokens, and Increment 1 feature views.
+- `Shared/{Support,Models,Schedule,Store,Stats}/**` — platform-light domain layer compiled into `habito` and `HabitoCoreTests` (includes `HabitoSchemaV1`, `HabitRepository`, `CheckInService`, `ScheduleEngine`, `HabitStatsEngine`, `InsightFormatting`, `HistoryMonth`).
+- Toolchain: Xcode 27.3, Swift 6.0 mode, simulators iOS 26.5 / 27.0 / 27.2 / 27.3 (no iOS 18 runtime).
 
 Constraints that shape the design:
 

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>habito</string>
+			</array>
+		</dict>
+	</array>
+	<key>HabitoAppGroupID</key>
+	<string>$(HABITO_APP_GROUP_ID)</string>
+	<key>HabitoSupabaseAnonKey</key>
+	<string>$(HABITO_SUPABASE_ANON_KEY)</string>
+	<key>HabitoSupabaseHost</key>
+	<string>$(HABITO_SUPABASE_HOST)</string>
+</dict>
+</plist>
