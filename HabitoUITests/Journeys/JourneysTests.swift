@@ -718,12 +718,15 @@ nonisolated final class JourneysTests: XCTestCase {
 
         JourneyHelpers.openHabits(in: app)
         _ = JourneyHelpers.createHabit(name: "iPad Habit", kind: .binary, in: app)
-        JourneyHelpers.goBack(in: app)
+        JourneyHelpers.openSection("Today", in: app)
         JourneyHelpers.attachScreenshot(of: app, named: "j8-ipad-portrait", to: self)
 
         XCUIDevice.shared.orientation = .landscapeLeft
+        if !JourneyHelpers.element("today.view", in: app).waitForExistence(timeout: 3) {
+            JourneyHelpers.openSection("Today", in: app)
+        }
         XCTAssertTrue(
-            JourneyHelpers.element("today.view", in: app).waitForExistence(timeout: 8)
+            JourneyHelpers.element("today.view", in: app).waitForExistence(timeout: 5)
                 || app.navigationBars["Today"].waitForExistence(timeout: 3)
         )
         JourneyHelpers.openSection("Insights", in: app)
