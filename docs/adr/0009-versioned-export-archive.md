@@ -1,8 +1,8 @@
 # ADR 0009: Versioned `.habito.json` export archive with merge or replace import
 
-Status: proposed
+Status: accepted
 Date: 2026-12-20
-Decided by: Ajay Bhatia — Approved at launch gate G-01 (2026-12-20); exercised in Increment 2
+Decided by: Ajay Bhatia — Approved at launch gate G-01 (2026-12-20); shipped in Increment 2 (`ExportArchiveService`, `BackupSection`)
 
 ## Context
 
@@ -11,7 +11,7 @@ Users own their data: they must be able to back it up and move it without the ap
 ## Decision
 
 - Export format: one UTF-8 JSON file with extension `.habito.json`, shape `{"format":"habito-export","schemaVersion":1,"exportedAt":"<ISO-8601>","appVersion":"<marketing> (<build>)","collections":{"<collection>":[<record>, ...]}}`. Each record is the synced payload plus `id` and `updatedAt`; tombstones (`deletedAt` set), `isDirty`, `modifiedByDeviceID` and device-local preferences (appearance, units, reminders, lock, privacy, cursor, device id) are excluded. Collections are the active rows of every shipped module at export time.
-- Export happens only on explicit user action after a plaintext warning, writes a temporary file, and opens the system share sheet. It never writes to the App Group container or logs content.
+- Export happens only on explicit user action after a plaintext warning, using SwiftUI `.fileExporter` (`HabitoBackupDocument` in `BackupSection`). Import uses SwiftUI `.fileImporter` with a 50 MB archive limit (100k records per collection, 250k total). It never writes to the App Group container or logs content.
 - Import decodes and validates first: `format == habito-export`, `schemaVersion == 1`, known collection names, bounded record counts and string lengths, required typed fields (unknown fields are ignored for forward compatibility). Invalid or corrupt files show a list of failures and change nothing.
 - Valid imports offer **Merge** (match by `id` within collection; the record with the greater `(updatedAt, deviceID-like tiebreak)` wins; records absent from the archive are kept) or **Replace** (after destructive confirmation, within a transaction, local active rows of shipped collections are soft-deleted and replaced by the archive). Cancelling changes nothing. Imported/updated records are marked `isDirty = true` with the current device id so they sync like local edits; import works offline.
 - `schemaVersion` is bumped only for breaking shape changes; readers reject versions they do not know. Later increments add collections without bumping the version because collection names are additive.

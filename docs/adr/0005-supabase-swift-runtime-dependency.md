@@ -1,8 +1,8 @@
 # ADR 0005: Official `supabase-swift` as the only runtime dependency
 
-Status: proposed
+Status: proposed (SPM package wiring pending)
 Date: 2026-12-20
-Decided by: Ajay Bhatia — Approved at launch gate G-01 (2026-12-20); added in Increment 2
+Decided by: Ajay Bhatia — Approved at launch gate G-01 (2026-12-20); wrapper shipped behind `#if canImport(Supabase)` in Increment 2
 
 ## Context
 
@@ -12,6 +12,7 @@ Accounts and sync (Increment 2) need email/password auth, session refresh, passw
 
 - Add the official `supabase-swift` package (Auth, PostgREST, Functions products) via Swift Package Manager, pinned to an exact version in the project's package resolution, and use it for auth, session Keychain storage, REST upsert/select and Edge Function invocation. No other runtime third-party dependency is added in v1.
 - Keep Supabase access behind small wrappers in `Shared/Auth` and `Shared/Sync` so screens and engines never import the SDK directly; record the resolved version and audit result in the Increment 2 security evidence.
+- **Current status (Increment 2):** `supabase-swift` is **not** yet added to `habito.xcodeproj/project.xcproj`, so `SupabaseAuthClient` is gated behind `#if canImport(Supabase)` (zero resolved SPM dependencies today) and no production `SupabaseSyncTransport` is wired in `AccountSyncCoordinator.syncNow()` yet.
 - Do not add a third-party HTTP client, Markdown renderer, chart library or UI kit; use `URLSession`, Swift Charts, `AttributedString(markdown:)` and SwiftUI.
 
 ## Consequences

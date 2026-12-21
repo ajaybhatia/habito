@@ -1,8 +1,10 @@
 # Habito
 
-A local-first habit and health tracker for iPhone and iPad, built with SwiftUI and SwiftData. Runs without an account or network connection; cloud sync (planned for Increment 2) uses your own Supabase project.
+A local-first habit and health tracker for iPhone and iPad, built with SwiftUI and SwiftData. Runs without an account or network connection; optional cloud sync (Increment 2) targets your own Supabase project.
 
-## Increment 1 scope (shipped)
+## Shipped scope
+
+### Increment 1 — Core habit tracker (shipped)
 
 - **Habit tracking**: binary, quantity, quit (clean/slipped), and checklist routine habits with daily, specific-weekday, or times-per-week schedules.
 - **Routine groups**: create, rename, reorder, and assign habits into sections on Today.
@@ -11,13 +13,24 @@ A local-first habit and health tracker for iPhone and iPad, built with SwiftUI a
 - **Insights**: current and best streaks, 7-day and 30-day completion rates, and a 30-day completion grid computed with Monday–Sunday ISO weeks in device-local time.
 - **Adaptive shell & accessibility**: tab bar on iPhone, `NavigationSplitView` sidebar on iPad; System, Light, and Dark appearance; VoiceOver labels, Dynamic Type, 44×44 pt targets, and Reduce Motion support.
 - **iOS 18+ with Liquid Glass fallback**: iOS 26+ APIs are guarded with `if #available(iOS 26.0, *)` and fall back to standard system materials on iOS 18–25.
-- **Zero third-party runtime dependencies** and no network requests.
+- **Zero third-party runtime dependencies** and no network requests in guest mode.
+
+### Increment 2 — Accounts, sync & backup (shipped)
+
+- **Offline guest mode**: remains the default with empty `HABITO_SUPABASE_HOST` / `HABITO_SUPABASE_ANON_KEY`; all habit tracking and `.habito.json` backup/restore work without an account or network.
+- **Auth & account UI**: `AuthService`, Keychain-backed `KeychainSessionStore` (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), `AuthSheet`, `PasswordResetSheet`, `SignInMergeSheet`, `SignedOutBanner`, deep-link handling for `habito://today`, `habito://auth/confirm`, and `habito://auth/reset`, and Settings sections (`AccountSection`, `SyncSection`, `BackupSection`).
+- **Sync engine**: actor-based `SyncEngine` with FK-safe push batching (`100`), cursor-paged pull (`500`), debounce (`>= 1s`), and LWW `(updatedAt, deviceID)` matching Postgres `COLLATE "C"`, backed by `SyncCursorStore` and `SyncTransport` / `InMemorySyncTransport`.
+- **Supabase backend artifacts**: `supabase/config.toml`, hardened `supabase/migrations/0001_records.sql` (RLS, LWW trigger, monotonic `records_seq`, explicit grants), `supabase/tests/0001_records_rls_lww_test.sql` (pgTAP), and `supabase/functions/delete-account/index.ts`.
+- **Versioned backup & restore (`.habito.json`)**: `HabitoExportArchive` (`format = "habito-export"`, `schemaVersion = 1`) with validation limits (50 MB max, 100k per collection, 250k total), plaintext warning, and SwiftUI `.fileExporter`/`.fileImporter` (Merge or Replace with confirmation).
+
+> **Current integration limitations (honesty note):**
+> - `supabase-swift` is **not** yet added to `habito.xcodeproj/project.xcproj`, so `SupabaseAuthClient` is gated behind `#if canImport(Supabase)` and the project currently builds with zero resolved SPM dependencies.
+> - No production `SupabaseSyncTransport` is wired in `AccountSyncCoordinator.syncNow()` yet.
 
 ## Roadmap
 
 Later increments build on the same local SwiftData store and shared service layer:
 
-- **Increment 2 — Accounts, sync & backup (planned)**: optional Supabase email/password auth, offline-first sync via a single `public.records` table with RLS and last-write-wins trigger, `delete-account` Edge Function, versioned JSON export/import.
 - **Increment 3 — Reminders, widgets & lock (planned)**: rolling 7-day local notifications and digests, Home/Lock Screen widgets, Control Center control, App Intents/Shortcuts, biometric app lock, lock-screen content privacy.
 - **Increment 4 — Indian food & diet (planned)**: ICMR-NIN IFCT 2017 bundled seed with household measures, Open Food Facts search and barcode lookup, custom foods, meal diary, daily macro goals.
 - **Increment 5 — Body, workouts & cycle (planned)**: weight, water, sleep, and mood metrics, workout logging, menstrual cycle tracking and prediction.
@@ -30,18 +43,19 @@ Later increments build on the same local SwiftData store and shared service laye
 - **Deployment floor**: iOS 18.0 (`TARGETED_DEVICE_FAMILY = 1,2` — iPhone and iPad).
 - **Simulators**: installed runtimes used for verification are iOS 27.3 (`iPhone 18 Pro`, `iPad Pro 11-inch (M5)`) and iOS 26.5 (`iPhone 17 Pro`).
 - **Device**: iPhone or iPad running iOS 18.0 or later for on-device install.
-- **Supabase**: not required in Increment 1 (planned as optional from Increment 2).
+- **Supabase**: optional (not required for offline guest mode or `.habito.json` backup/restore). Local Supabase verification requires Docker and Node.js (`npx`).
 
 ## Repository layout
 
 | Path | Purpose |
 |---|---|
-| `Shared/` | Platform-light domain layer compiled into `habito` and hostless `HabitoCoreTests` (and widgets from Increment 3). Contains `Support/`, `Models/`, `Schedule/`, `Store/`, `Stats/`. |
-| `habito/` | SwiftUI app target: `App/` shell, `DesignSystem/` tokens and shared views, `Features/` (`Today`, `Habits`, `History`, `Insights`, `Settings`). |
+| `Shared/` | Platform-light domain layer compiled into `habito` and hostless `HabitoCoreTests` (and widgets from Increment 3). Contains `Support/`, `Models/`, `Schedule/`, `Store/`, `Stats/`, `Auth/`, `Sync/`, `ExportImport/`. |
+| `habito/` | SwiftUI app target: `App/` shell, `DesignSystem/` tokens and shared views, `Features/` (`Today`, `Habits`, `History`, `Insights`, `Auth`, `Settings`). |
+| `supabase/` | Local Supabase config (`config.toml`), SQL migrations (`migrations/0001_records.sql`), pgTAP tests (`tests/0001_records_rls_lww_test.sql`), and `functions/delete-account/index.ts`. |
 | `Config/` | `Shared.xcconfig` defaults and `Local.xcconfig.example` template. `Local.xcconfig` is gitignored. |
-| `HabitoCoreTests/` | Hostless unit test suite using Swift Testing (`import Testing`, `@Test`, `#expect`). |
-| `HabitoUITests/` | XCUITest end-to-end suite targeting `habito`. |
-| `scripts/` | Local verification script (`verify.sh`). |
+| `HabitoCoreTests/` | Hostless unit test suite using Swift Testing (`import Testing`, `@Test`, `#expect`), including `Auth/`, `Sync/`, and `ExportImport/`. |
+| `HabitoUITests/` | XCUITest end-to-end suite targeting `habito`, including `AuthSync/` and `Journeys/Inc2JourneysTests.swift`. |
+| `scripts/` | Local verification script (`verify.sh`, supporting `--ui` and `--supabase`). |
 | `docs/` | [ARCHITECTURE.md](docs/ARCHITECTURE.md), [PRD.md](docs/PRD.md), and ADRs in [docs/adr/](docs/adr/). |
 
 Folders under `habito/` and `Shared/` use Xcode 27 target-membership syncing, so adding a Swift file inside an existing member folder does not require editing `project.xcproj`.
@@ -75,12 +89,39 @@ DEVELOPMENT_TEAM = YOUR_TEAM_ID
 HABITO_BUNDLE_ID = com.example.habito
 HABITO_APP_GROUP_ID = group.com.example.habito
 
-// Unused in Increment 1; optional from Increment 2 onward (omit "https://" — .xcconfig treats "//" as a comment):
+// Optional Supabase config (omit "https://" — .xcconfig treats "//" as a comment).
+// AppEnvironment.supabaseURL prepends "https://" and allows "http://" only for loopback hosts
+// (localhost, 127.0.0.1, ::1, [::1]). Leave empty for offline guest mode:
 HABITO_SUPABASE_HOST =
 HABITO_SUPABASE_ANON_KEY =
 ```
 
 > Never commit `Config/Local.xcconfig`, team IDs, service-role keys, or other secrets. `Local.xcconfig` is listed in `.gitignore`.
+
+## Supabase setup (optional)
+
+Local Supabase development and database verification require **Docker** and **Node.js (`npx`)**.
+
+Key tracked files:
+
+- `supabase/config.toml`: `project_id = "habito"`, email confirmations enabled, minimum password length `8`, redirect URLs `habito://auth/confirm` and `habito://auth/reset`, and `verify_jwt = true` for `[functions.delete-account]`.
+- `supabase/migrations/0001_records.sql`: creates `public.records`, `public.records_seq`, `records_pull_idx`, `public.records_apply_lww()` (`set search_path = ''`, `collate "C"` tiebreak), RLS policies for `authenticated`, and explicit least-privilege grants (`revoke all` + `grant select, insert, update` / `grant usage`).
+- `supabase/functions/delete-account/index.ts`: Deno Edge Function (`verify_jwt = true`) that resolves the caller from the verified JWT and deletes the auth user via `SUPABASE_SERVICE_ROLE_KEY` (cascading to `public.records`).
+- `supabase/tests/0001_records_rls_lww_test.sql`: pgTAP tests covering RLS and LWW behavior.
+
+Run the local database reset and pgTAP suite via:
+
+```bash
+./scripts/verify.sh --supabase
+```
+
+## Backup & Restore (`.habito.json`)
+
+Available under **Settings → Backup** in both guest mode and signed-in mode:
+
+- **Plaintext warning**: exported backups are **unencrypted plaintext JSON** containing your habits, notes, and history. Store exported files securely.
+- **Export**: uses SwiftUI `.fileExporter` (`HabitoBackupDocument`) to save a versioned `.habito.json` file (`format = "habito-export"`, `schemaVersion = 1`).
+- **Import**: uses SwiftUI `.fileImporter` (50 MB maximum archive size, 100k records per collection, 250k total). Files are validated before any store changes and offer **Merge** or **Replace** (with destructive confirmation).
 
 ## Build and install
 
@@ -122,6 +163,9 @@ All verification runs locally; there is no hosted CI by design.
 # Build + unit tests + UI tests (HabitoUITests)
 ./scripts/verify.sh --ui
 
+# Build + unit tests + Supabase DB reset & pgTAP tests (requires Docker + Node/npx)
+./scripts/verify.sh --supabase
+
 # Validate project structure
 xcodebuild -list -project habito.xcodeproj
 ```
@@ -139,8 +183,9 @@ xcodebuild build -project habito.xcodeproj -scheme habito \
   CODE_SIGN_ALLOWED=NO
 ```
 
-### What is not automatically verified in Increment 1
+### What is not automatically verified or not yet wired
 
+- **`supabase-swift` SPM wiring**: `supabase-swift` is not yet added to `habito.xcodeproj/project.xcproj`; `SupabaseAuthClient` is gated behind `#if canImport(Supabase)` (zero resolved SPM dependencies today), and no production `SupabaseSyncTransport` is wired in `AccountSyncCoordinator.syncNow()` yet.
 - **iOS 18 runtime**: no iOS 18 simulator runtime is installed in the development environment (available: iOS 26.5, 27.0, 27.2, 27.3). The iOS 18–25 fallback path is verified by `#available(iOS 26.0, *)` guards, iOS 26.5 builds/smoke tests, and code review.
 - **Physical device signing & file protection**: not part of the automated loop; verified manually.
 - **Hosted CI**: intentionally absent (no GitHub Actions or other CI workflows).
