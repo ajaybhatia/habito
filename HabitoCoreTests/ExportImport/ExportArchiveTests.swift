@@ -45,7 +45,7 @@ struct ExportArchiveTests {
             )
         )
         let steps = try repo.activeSteps(for: routine.id)
-        try checkIns.setQuantity(habitID: habit.id, on: day, value: 1500)
+        try checkIns.setQuantity(habitID: habit.id, on: day, exact: 1500)
         try checkIns.toggleStep(stepID: steps[0].id, on: day)
 
         let checkIn = try #require(
@@ -129,8 +129,9 @@ struct ExportArchiveTests {
         #expect(summary.softDeletedCount == 1)
         #expect(summary.insertedCount == 7)
 
+        let localOnlyID = localOnly.id
         let localOnlyFetched = try #require(
-            try destCtx.fetch(FetchDescriptor<Habit>(predicate: #Predicate { $0.id == localOnly.id })).first
+            try destCtx.fetch(FetchDescriptor<Habit>(predicate: #Predicate { $0.id == localOnlyID })).first
         )
         #expect(localOnlyFetched.deletedAt == importTime)
         #expect(localOnlyFetched.isDirty)
@@ -198,8 +199,9 @@ struct ExportArchiveTests {
         #expect(secondMerge.skippedCount == 1)
 
         // Update destination locally at t2; re-merging older archiveV1 (t1) keeps t2 value.
+        let sharedID = shared.id
         let destShared = try #require(
-            try destCtx.fetch(FetchDescriptor<Habit>(predicate: #Predicate { $0.id == shared.id })).first
+            try destCtx.fetch(FetchDescriptor<Habit>(predicate: #Predicate { $0.id == sharedID })).first
         )
         destShared.name = "Newer Local"
         destShared.updatedAt = t2
