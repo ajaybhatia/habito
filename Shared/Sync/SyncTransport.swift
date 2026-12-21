@@ -202,7 +202,7 @@ actor InMemorySyncTransport: SyncTransport {
 
     init(initialRecords: [SyncRecordDTO] = []) {
         for record in initialRecords {
-            upsert(record)
+            Self.applyUpsert(record, rows: &rows, nextServerSeq: &nextServerSeq)
         }
     }
 
@@ -259,6 +259,14 @@ actor InMemorySyncTransport: SyncTransport {
     }
 
     private func upsert(_ candidate: SyncRecordDTO) {
+        Self.applyUpsert(candidate, rows: &rows, nextServerSeq: &nextServerSeq)
+    }
+
+    private static func applyUpsert(
+        _ candidate: SyncRecordDTO,
+        rows: inout [RecordKey: SyncRecordDTO],
+        nextServerSeq: inout Int64
+    ) {
         let key = RecordKey(userID: candidate.userID, collection: candidate.collection, id: candidate.id)
         if let existing = rows[key] {
             let shouldReplace = SyncLWW.shouldApplyRemote(
