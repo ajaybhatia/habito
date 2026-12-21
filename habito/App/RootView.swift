@@ -3,7 +3,10 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(AccountSyncCoordinator.self) private var accountSync
+    @Environment(AppLockController.self) private var appLock
+    @Environment(RemindersCoordinator.self) private var reminders
     @State private var selectedSection: AppSection? = .today
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
@@ -11,8 +14,49 @@ struct RootView: View {
         selectedSection ?? .today
     }
 
+    private var presentedAuthSheet: Binding<AuthSheetRoute?> {
+        Binding(
+            get: { (appLock.isLocked || appLock.showAppSwitcherCover) ? nil : accountSync.activeAuthSheet },
+            set: { newValue in
+                if !appLock.isLocked && !appLock.showAppSwitcherCover {
+                    accountSync.activeAuthSheet = newValue
+                }
+            }
+        )
+    }
+
     var body: some View {
-        @Bindable var accountSync = accountSync
+        ZStack {
+            if appLock.isLocked {
+                PrivacyLockCoverView()
+            } else if appLock.showAppSwitcherCover {
+                AppSwitcherCoverView()
+            } else {
+                mainShell
+            }
+        }
+        .onOpenURL { url in
+            Task {
+                if let section = await accountSync.handleDeepLink(url) {
+                    selectedSection = section
+                }
+            }
+        }
+        .task {
+            await reminders.configure()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            appLock.handleScenePhase(newPhase)
+            if newPhase == .active {
+                appLock.refreshAvailability()
+                Task {
+                    await reminders.reconcile()
+                }
+            }
+        }
+    }
+
+    private var mainShell: some View {
         Group {
             if horizontalSizeClass == .regular {
                 splitShell
@@ -28,14 +72,7 @@ struct RootView: View {
                 )
             }
         }
-        .onOpenURL { url in
-            Task {
-                if let section = await accountSync.handleDeepLink(url) {
-                    selectedSection = section
-                }
-            }
-        }
-        .sheet(item: $accountSync.activeAuthSheet) { sheet in
+        .sheet(item: presentedAuthSheet) { sheet in
             switch sheet {
             case .signIn:
                 AuthSheet()
@@ -111,5 +148,14 @@ struct RootView: View {
             .environment(\.appEnvironment, environment)
             .environment(AppearanceStore(defaults: .standard))
             .environment(AccountSyncCoordinator(environment: environment, modelContainer: store.container))
+            .environment(AppLockController(settings: PrivacySettingsStore(defaults: .standard)))
+            .environment(
+                RemindersCoordinator(
+                    modelContainer: store.container,
+                    settingsStore: ReminderSettingsStore(defaults: .standard),
+                    deviceID: "preview",
+                    notificationCenter: InMemoryNotificationCenter()
+                )
+            )
     }
 }

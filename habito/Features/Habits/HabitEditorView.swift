@@ -10,6 +10,7 @@ struct HabitEditorView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.appEnvironment) private var appEnvironment
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(RemindersCoordinator.self) private var reminders
 
     @State private var hasLoaded = false
     @State private var editingHabitID: UUID?
@@ -33,6 +34,7 @@ struct HabitEditorView: View {
 
     @State private var lastUpdatedAt: Date?
     @State private var recordedCheckInCount = 0
+    @State private var reminderTimes: [ReminderTime] = []
     @State private var errorMessage: String?
     @State private var errorRevision = 0
     @State private var isShowingDeleteConfirmation = false
@@ -194,6 +196,8 @@ struct HabitEditorView: View {
                         .accessibilityIdentifier("habits.editor.group")
                     }
 
+                    HabitRemindersSection(reminderTimes: $reminderTimes)
+
                     Section("Color") {
                         HabitColorPicker(selection: $color)
                     }
@@ -333,6 +337,7 @@ struct HabitEditorView: View {
         }
 
         refreshStepsAndCounts(for: id, kind: habit.kind)
+        reminderTimes = reminders.reminderTimes(for: id)
     }
 
     private func refreshStepsAndCounts(for habitID: UUID, kind: HabitKind) {
@@ -394,11 +399,19 @@ struct HabitEditorView: View {
             )
 
             let repository = makeRepository()
+            let savedHabitID: UUID
             switch route {
             case .create:
-                try repository.createHabit(draft)
+                savedHabitID = try repository.createHabit(draft).id
             case .edit(let habitID):
                 try repository.updateHabit(id: habitID, with: draft)
+                savedHabitID = habitID
+            }
+            let timesToSave = reminderTimes
+            if !timesToSave.isEmpty || isEditing {
+                Task {
+                    await reminders.setReminderTimes(timesToSave, for: savedHabitID)
+                }
             }
             errorMessage = nil
             dismiss()
@@ -552,6 +565,9 @@ struct HabitEditorView: View {
         let repository = makeRepository()
         do {
             try repository.deleteHabit(id: habitID)
+            Task {
+                await reminders.removeReminderTimes(for: habitID)
+            }
             dismiss()
         } catch let error as StoreError {
             errorMessage = error.errorDescription
