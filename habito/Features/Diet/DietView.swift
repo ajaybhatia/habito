@@ -30,7 +30,6 @@ struct DietView: View {
     @State private var showGoals = false
     @State private var showAttribution = false
     @State private var showCustomFoods = false
-    @State private var customFoodsNavigationTask: Task<Void, Never>?
     @State private var editingTarget: FoodLogTarget?
     @State private var errorMessage: String?
 
@@ -96,13 +95,6 @@ struct DietView: View {
         }
         .background(Color(.habitoBackground))
         .navigationTitle("Diet")
-        .navigationDestination(isPresented: $showCustomFoods) {
-            CustomFoodsView(
-                dayKey: selectedDay,
-                defaultMeal: defaultMealForCurrentHour(),
-                deviceID: deviceID
-            )
-        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -128,7 +120,7 @@ struct DietView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
-                        openCustomFoodsAfterMenuDismissal()
+                        showCustomFoods = true
                     } label: {
                         Label("Custom Foods", systemImage: "square.and.pencil")
                     }
@@ -168,10 +160,6 @@ struct DietView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
             refreshToday()
-        }
-        .onDisappear {
-            customFoodsNavigationTask?.cancel()
-            customFoodsNavigationTask = nil
         }
         .sheet(
             isPresented: $showSearch,
@@ -221,6 +209,24 @@ struct DietView: View {
                 defaultMeal: defaultMealForCurrentHour(),
                 deviceID: deviceID
             )
+        }
+        .sheet(isPresented: $showCustomFoods) {
+            NavigationStack {
+                CustomFoodsView(
+                    dayKey: selectedDay,
+                    defaultMeal: defaultMealForCurrentHour(),
+                    deviceID: deviceID
+                )
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Done") {
+                            showCustomFoods = false
+                        }
+                        .frame(minHeight: HabitoMetrics.minTapTarget)
+                        .accessibilityIdentifier("diet.custom.done")
+                    }
+                }
+            }
         }
         .sheet(isPresented: $showGoals) {
             DietGoalsSheet(deviceID: deviceID, existingGoal: currentGoal)
@@ -687,17 +693,6 @@ struct DietView: View {
             errorMessage = error.errorDescription ?? StoreError.saveFailed.errorDescription
         } catch {
             errorMessage = StoreError.saveFailed.errorDescription
-        }
-    }
-
-    private func openCustomFoodsAfterMenuDismissal() {
-        customFoodsNavigationTask?.cancel()
-        customFoodsNavigationTask = Task { @MainActor in
-            // Wait for the toolbar Menu dismissal animation before pushing onto NavigationStack.
-            try? await Task.sleep(for: .milliseconds(250))
-            guard !Task.isCancelled else { return }
-            customFoodsNavigationTask = nil
-            showCustomFoods = true
         }
     }
 
