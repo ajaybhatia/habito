@@ -30,17 +30,7 @@ private final class MockHTTPDataFetcher: HTTPDataFetcher, @unchecked Sendable {
     }
 
     func enqueue(json: String, statusCode: Int = 200, url: URL? = nil) {
-        let data = Data(json.utf8)
-        let responseURL = url ?? URL(string: "https://world.openfoodfacts.org/api/v2/product/test.json")!
-        let response = HTTPURLResponse(
-            url: responseURL,
-            statusCode: statusCode,
-            httpVersion: "HTTP/1.1",
-            headerFields: nil
-        )!
-        lock.withLock {
-            responses.append(.success((data, response)))
-        }
+        enqueue(data: Data(json.utf8), statusCode: statusCode, url: url)
     }
 
     func enqueue(data: Data, statusCode: Int = 200, url: URL? = nil) {
@@ -554,5 +544,148 @@ struct OpenFoodFactsTests {
         #expect(try await client.searchProducts(query: "").isEmpty)
         #expect(try await client.searchProducts(query: "   \n\t  ").isEmpty)
         #expect(fetcher.callCount == 0)
+    }
+
+    @Test("Propagates CancellationError and URLError.cancelled unchanged")
+    func cancellationPropagation() async {
+        let cacheURL = makeTempCacheURL()
+        defer { try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent()) }
+        let fetcher = MockHTTPDataFetcher()
+        let client = OpenFoodFactsClient(fetcher: fetcher, cache: OFFCacheStore(fileURL: cacheURL))
+
+        fetcher.enqueue(error: CancellationError())
+        await #expect(throws: CancellationError.self) {
+            _ = try await client.lookupBarcode("12345678")
+        }
+
+        fetcher.enqueue(error: URLError(.cancelled))
+        await #expect {
+            _ = try await client.lookupBarcode("12345678")
+        } throws: { error in
+            guard let urlError = error as? URLError else { return false }
+            return urlError.code == .cancelled
+        }
+    }
+
+    @Test("URL validation rejects HTTP downgrade, wrong host, non-443 port and userinfo URLs")
+    func urlValidationAllowlist() {
+        #expect(URLSessionHTTPDataFetcher.isAllowedURL(URL(string: "https://world.openfoodfacts.org/api/v2/product/12345678.json")!))
+        #expect(URLSessionHTTPDataFetcher.isAllowedURL(URL(string: "https://world.openfoodfacts.org:443/api/v2/product/12345678.json")!))
+        #expect(URLSessionHTTPDataFetcher.isAllowedURL(URL(string: "https://WORLD.OPENFOODFACTS.ORG/api/v2/product/12345678.json")!))
+
+        let rejected = [
+            "http://world.openfoodfacts.org/api/v2/product/12345678.json",
+            "https://example.com/api/v2/product/12345678.json",
+            "https://world.openfoodfacts.org.evil.com/api/v2/product/12345678.json",
+            "https://world.openfoodfacts.org:8443/api/v2/product/12345678.json",
+            "https://world.openfoodfacts.org:80/api/v2/product/12345678.json",
+            "https://user:pass@world.openfoodfacts.org/api/v2/product/12345678.json",
+            "https://user@world.openfoodfacts.org/api/v2/product/12345678.json",
+            "ftp://world.openfoodfacts.org/api/v2/product/12345678.json"
+        ]
+        for raw in rejected {
+            #expect(!URLSessionHTTPDataFetcher.isAllowedURL(URL(string: raw)!))
+        }
+    }
+
+    @Test("Rejects HTTP response whose final URL fails host or scheme allowlist")
+    func responseURLMismatchRejected() async {
+        let cacheURL = makeTempCacheURL()
+        defer { try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent()) }
+        let fetcher = MockHTTPDataFetcher()
+        let client = OpenFoodFactsClient(fetcher: fetcher, cache: OFFCacheStore(fileURL: cacheURL))
+
+        fetcher.enqueue(
+            json: validBarcodeFixture,
+            url: URL(string: "https://evil.example.com/api/v2/product/8901058851298.json")!
+        )
+        await #expect(throws: OFFError.invalidResponse) {
+            _ = try await client.lookupBarcode("8901058851298")
+        }
+
+        fetcher.enqueue(
+            json: validBarcodeFixture,
+            url: URL(string: "http://world.openfoodfacts.org/api/v2/product/8901058851298.json")!
+        )
+        await #expect(throws: OFFError.invalidResponse) {
+            _ = try await client.lookupBarcode("8901058851298")
+        }
+    }
+
+    @Test("Enforces upper bounds on nutriments and caps decoded string field lengths")
+    func nutrimentUpperBoundsAndFieldCaps() async throws {
+        let cacheURL = makeTempCacheURL()
+        defer { try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent()) }
+        let fetcher = MockHTTPDataFetcher()
+        let client = OpenFoodFactsClient(fetcher: fetcher, cache: OFFCacheStore(fileURL: cacheURL))
+
+        fetcher.enqueue(json: """
+        {
+          "status": 1,
+          "product": {
+            "code": "12345678",
+            "product_name": "Extreme Kcal",
+            "nutriments": { "energy-kcal_100g": 1e300 }
+          }
+        }
+        """)
+        await #expect(throws: OFFError.missingEnergy) {
+            _ = try await client.lookupBarcode("12345678")
+        }
+
+        let longName = String(repeating: "A", count: 400)
+        let longBrand = String(repeating: "B", count: 350)
+        fetcher.enqueue(json: """
+        {
+          "status": 1,
+          "product": {
+            "code": "12345678",
+            "product_name": "\(longName)",
+            "brands": "\(longBrand)",
+            "nutriments": {
+              "energy-kcal_100g": 250,
+              "proteins_100g": 150,
+              "carbohydrates_100g": 100.1,
+              "fat_100g": 100,
+              "fiber_100g": 999
+            }
+          }
+        }
+        """)
+        let product = try await client.lookupBarcode("12345678")
+        #expect(product.proteinPer100g == 0)
+        #expect(product.carbsPer100g == 0)
+        #expect(product.fatPer100g == 100)
+        #expect(product.fiberPer100g == nil)
+        #expect(product.name.count == OpenFoodFactsClient.maxFieldLength)
+        #expect(product.brand?.count == OpenFoodFactsClient.maxFieldLength)
+    }
+
+    @Test("Caps search query length to 200 characters and search results to 20")
+    func searchQueryAndResultCaps() async throws {
+        let cacheURL = makeTempCacheURL()
+        defer { try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent()) }
+        let fetcher = MockHTTPDataFetcher()
+        let items = (1...25).map { index in
+            """
+            {
+              "code": "\(String(format: "100000%02d", index))",
+              "product_name": "Item \(index)",
+              "nutriments": { "energy-kcal_100g": \(index * 10) }
+            }
+            """
+        }.joined(separator: ",")
+        fetcher.enqueue(json: "{\"products\": [\(items)]}")
+        let client = OpenFoodFactsClient(fetcher: fetcher, cache: OFFCacheStore(fileURL: cacheURL))
+
+        let longQuery = String(repeating: "x", count: 260)
+        let results = try await client.searchProducts(query: longQuery)
+        #expect(results.count == OpenFoodFactsClient.maxSearchResults)
+
+        let request = try #require(fetcher.recordedRequests.first)
+        let requestURL = try #require(request.url)
+        let components = try #require(URLComponents(url: requestURL, resolvingAgainstBaseURL: false))
+        let sentQuery = components.queryItems?.first { $0.name == "search_terms" }?.value
+        #expect(sentQuery?.count == OpenFoodFactsClient.maxSearchQueryLength)
     }
 }

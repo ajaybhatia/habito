@@ -4,6 +4,31 @@ nonisolated protocol HTTPDataFetcher: Sendable {
     func fetch(request: URLRequest) async throws -> (Data, URLResponse)
 }
 
+private final class AllowedHostRedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+    private let allowedHost: String
+
+    init(allowedHost: String) {
+        self.allowedHost = allowedHost.lowercased()
+        super.init()
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        if let url = request.url,
+           URLSessionHTTPDataFetcher.isAllowedURL(url, allowedHost: allowedHost)
+        {
+            completionHandler(request)
+        } else {
+            completionHandler(nil)
+        }
+    }
+}
+
 nonisolated struct URLSessionHTTPDataFetcher: HTTPDataFetcher, Sendable {
     static let defaultTimeout: TimeInterval = 15
 
@@ -13,21 +38,43 @@ nonisolated struct URLSessionHTTPDataFetcher: HTTPDataFetcher, Sendable {
     private let timeoutInterval: TimeInterval
 
     init(
-        session: URLSession = .shared,
+        session: URLSession? = nil,
         allowedHost: String = OpenFoodFactsClient.allowedHost,
         maxResponseBytes: Int = OpenFoodFactsClient.defaultMaxResponseBytes,
         timeoutInterval: TimeInterval = URLSessionHTTPDataFetcher.defaultTimeout
     ) {
-        self.session = session
-        self.allowedHost = allowedHost.lowercased()
+        let normalizedHost = allowedHost.lowercased()
+        self.allowedHost = normalizedHost
+        self.session = session ?? Self.makeDefaultSession(allowedHost: normalizedHost)
         self.maxResponseBytes = maxResponseBytes
         self.timeoutInterval = timeoutInterval
     }
 
+    static func isAllowedURL(_ url: URL, allowedHost: String = OpenFoodFactsClient.allowedHost) -> Bool {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme?.lowercased() == "https",
+              components.host?.lowercased() == allowedHost.lowercased(),
+              components.port == nil || components.port == 443,
+              components.user == nil,
+              components.password == nil
+        else {
+            return false
+        }
+        return true
+    }
+
+    private static func makeDefaultSession(allowedHost: String) -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        config.urlCache = nil
+        let delegate = AllowedHostRedirectDelegate(allowedHost: allowedHost)
+        return URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
+    }
+
     func fetch(request: URLRequest) async throws -> (Data, URLResponse) {
         guard let url = request.url,
-              url.scheme?.lowercased() == "https",
-              url.host?.lowercased() == allowedHost
+              Self.isAllowedURL(url, allowedHost: allowedHost)
         else {
             throw OFFError.invalidResponse
         }
@@ -38,8 +85,15 @@ nonisolated struct URLSessionHTTPDataFetcher: HTTPDataFetcher, Sendable {
             configured.setValue(OpenFoodFactsClient.userAgent, forHTTPHeaderField: "User-Agent")
         }
 
+        let redirectDelegate = AllowedHostRedirectDelegate(allowedHost: allowedHost)
+
         do {
-            let (bytes, response) = try await session.bytes(for: configured)
+            let (bytes, response) = try await session.bytes(for: configured, delegate: redirectDelegate)
+            guard let responseURL = response.url,
+                  Self.isAllowedURL(responseURL, allowedHost: allowedHost)
+            else {
+                throw OFFError.invalidResponse
+            }
             if let http = response as? HTTPURLResponse,
                let contentLength = http.value(forHTTPHeaderField: "Content-Length").flatMap(Int.init),
                contentLength > maxResponseBytes
@@ -58,8 +112,10 @@ nonisolated struct URLSessionHTTPDataFetcher: HTTPDataFetcher, Sendable {
             return (data, response)
         } catch let error as OFFError {
             throw error
-        } catch is URLError {
-            throw OFFError.networkUnavailable
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled {
+            throw error
         } catch {
             throw OFFError.networkUnavailable
         }
@@ -72,6 +128,11 @@ nonisolated struct OpenFoodFactsClient: Sendable {
     static let requestedFields = "code,product_name,brands,serving_size,quantity,nutriments"
     static let defaultMaxResponseBytes = 2 * 1024 * 1024
     static let defaultTimeout: TimeInterval = 15
+    static let maxSearchQueryLength = 200
+    static let maxSearchResults = 20
+    static let maxFieldLength = 300
+    static let maxKcalPer100g: Double = 10_000
+    static let maxMacroPer100g: Double = 100
 
     private let fetcher: any HTTPDataFetcher
     private let cache: OFFCacheStore
@@ -80,12 +141,15 @@ nonisolated struct OpenFoodFactsClient: Sendable {
     private let decoder = JSONDecoder()
 
     init(
-        fetcher: any HTTPDataFetcher = URLSessionHTTPDataFetcher(),
-        cache: OFFCacheStore = OFFCacheStore(),
+        fetcher: (any HTTPDataFetcher)? = nil,
+        cache: OFFCacheStore = .shared,
         maxResponseBytes: Int = OpenFoodFactsClient.defaultMaxResponseBytes,
         timeoutInterval: TimeInterval = OpenFoodFactsClient.defaultTimeout
     ) {
-        self.fetcher = fetcher
+        self.fetcher = fetcher ?? URLSessionHTTPDataFetcher(
+            maxResponseBytes: maxResponseBytes,
+            timeoutInterval: timeoutInterval
+        )
         self.cache = cache
         self.maxResponseBytes = maxResponseBytes
         self.timeoutInterval = timeoutInterval
@@ -131,10 +195,11 @@ nonisolated struct OpenFoodFactsClient: Sendable {
     }
 
     func searchProducts(query: String) async throws -> [OFFProduct] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count >= 2 else {
+        let rawTrimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard rawTrimmed.count >= 2 else {
             return []
         }
+        let trimmed = String(rawTrimmed.prefix(Self.maxSearchQueryLength))
 
         if let cached = await cache.products(forQuery: trimmed) {
             return cached
@@ -163,7 +228,7 @@ nonisolated struct OpenFoodFactsClient: Sendable {
             throw OFFError.invalidResponse
         }
 
-        let products = envelope.products.compactMap { raw -> OFFProduct? in
+        let products = envelope.products.prefix(Self.maxSearchResults).compactMap { raw -> OFFProduct? in
             guard let barcode = raw.code?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !barcode.isEmpty
             else {
@@ -193,13 +258,18 @@ nonisolated struct OpenFoodFactsClient: Sendable {
             (data, response) = try await fetcher.fetch(request: request)
         } catch let error as OFFError {
             throw error
-        } catch is URLError {
-            throw OFFError.networkUnavailable
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled {
+            throw error
         } catch {
             throw OFFError.networkUnavailable
         }
 
-        guard let http = response as? HTTPURLResponse else {
+        guard let http = response as? HTTPURLResponse,
+              let responseURL = http.url,
+              URLSessionHTTPDataFetcher.isAllowedURL(responseURL, allowedHost: Self.allowedHost)
+        else {
             throw OFFError.invalidResponse
         }
 
@@ -221,41 +291,47 @@ nonisolated struct OpenFoodFactsClient: Sendable {
     private static func mapProduct(_ raw: RawProduct, fallbackBarcode: String) throws -> OFFProduct {
         guard let rawKcal = raw.nutriments?.energyKcal100g,
               rawKcal.isFinite,
-              rawKcal >= 0
+              rawKcal >= 0,
+              rawKcal <= maxKcalPer100g
         else {
             throw OFFError.missingEnergy
         }
 
         let name = [raw.productName, raw.productNameEn]
-            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .first { !$0.isEmpty }
+            .compactMap(cappedField)
+            .first
         guard let name else {
             throw OFFError.invalidResponse
         }
 
-        let barcode = raw.code?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let resolvedBarcode = (barcode?.isEmpty == false) ? barcode! : fallbackBarcode
-        let brand = raw.brands?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let servingSize = raw.servingSize?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let quantity = raw.quantity?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedBarcode = cappedField(raw.code) ?? String(fallbackBarcode.prefix(maxFieldLength))
 
         return OFFProduct(
             barcode: resolvedBarcode,
             name: name,
-            brand: (brand?.isEmpty == false) ? brand : nil,
+            brand: cappedField(raw.brands),
             kcalPer100g: rawKcal,
             proteinPer100g: sanitizedMacro(raw.nutriments?.proteins100g) ?? 0,
             carbsPer100g: sanitizedMacro(raw.nutriments?.carbohydrates100g) ?? 0,
             fatPer100g: sanitizedMacro(raw.nutriments?.fat100g) ?? 0,
             fiberPer100g: sanitizedMacro(raw.nutriments?.fiber100g),
-            servingSize: (servingSize?.isEmpty == false) ? servingSize : nil,
-            quantity: (quantity?.isEmpty == false) ? quantity : nil,
+            servingSize: cappedField(raw.servingSize),
+            quantity: cappedField(raw.quantity),
             attribution: OFFProduct.defaultAttribution
         )
     }
 
+    private static func cappedField(_ value: String?) -> String? {
+        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty
+        else {
+            return nil
+        }
+        return String(trimmed.prefix(maxFieldLength))
+    }
+
     private static func sanitizedMacro(_ value: Double?) -> Double? {
-        guard let value, value.isFinite, value >= 0 else { return nil }
+        guard let value, value.isFinite, value >= 0, value <= maxMacroPer100g else { return nil }
         return value
     }
 }

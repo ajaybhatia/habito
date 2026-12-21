@@ -1,6 +1,7 @@
 import Foundation
 
 actor OFFCacheStore {
+    static let shared = OFFCacheStore()
     static let defaultTTL: TimeInterval = 30 * 24 * 60 * 60
     static let defaultMaxEntries = 500
     static let defaultFileName = "OpenFoodFactsCache.json"
@@ -193,6 +194,10 @@ actor OFFCacheStore {
         let directory = fileURL.deletingLastPathComponent()
         try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         guard let data = try? encoder.encode(state) else { return }
+        #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
+        try? data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        #else
         try? data.write(to: fileURL, options: .atomic)
+        #endif
     }
 }
