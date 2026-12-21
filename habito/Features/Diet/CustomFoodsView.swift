@@ -33,7 +33,25 @@ struct CustomFoodsView: View {
     }
 
     var body: some View {
-        Group {
+        List {
+            ForEach(filteredFoods) { food in
+                customFoodRow(food)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button("Delete", role: .destructive) {
+                            delete(food)
+                        }
+                    }
+                    .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                        Button("Log") {
+                            loggingTarget = .custom(food)
+                        }
+                        .tint(Color.accentColor)
+                    }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(filteredFoods.isEmpty ? .hidden : .visible)
+        .overlay {
             if activeFoods.isEmpty {
                 HabitoEmptyState(
                     title: "No Custom Foods",
@@ -45,30 +63,16 @@ struct CustomFoodsView: View {
                 )
             } else if filteredFoods.isEmpty {
                 ContentUnavailableView.search(text: searchText)
-            } else {
-                List {
-                    ForEach(filteredFoods) { food in
-                        customFoodRow(food)
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button("Delete", role: .destructive) {
-                                    delete(food)
-                                }
-                            }
-                            .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                                Button("Log") {
-                                    loggingTarget = .custom(food)
-                                }
-                                .tint(Color.accentColor)
-                            }
-                    }
-                }
-                .listStyle(.insetGrouped)
             }
         }
         .background(Color(.habitoBackground))
         .navigationTitle("Custom Foods")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $searchText, prompt: "Search custom foods")
+        .searchable(
+            text: $searchText,
+            placement: .navigationBarDrawer(displayMode: .automatic),
+            prompt: "Search custom foods"
+        )
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -105,6 +109,7 @@ struct CustomFoodsView: View {
         } message: {
             Text(errorMessage ?? "")
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("diet.custom.list")
     }
 
