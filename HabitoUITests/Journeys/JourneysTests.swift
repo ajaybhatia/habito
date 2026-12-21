@@ -269,8 +269,14 @@ nonisolated final class JourneysTests: XCTestCase {
         )
         routineExpand.tap()
 
-        let stepButtons = JourneyHelpers.elements(withPrefix: "today.routine.step.", in: app)
-        XCTAssertGreaterThanOrEqual(stepButtons.count, 2, "Expected 2 routine step buttons")
+        let stepButtons = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "today.routine.step."))
+        if !JourneyHelpers.waitForPredicate(timeout: 2, { stepButtons.count >= 2 }) {
+            todayScroll.swipeUp()
+        }
+        XCTAssertTrue(
+            JourneyHelpers.waitForPredicate(timeout: 3, { stepButtons.count >= 2 }),
+            "Expected 2 routine step buttons (got \(stepButtons.count))"
+        )
         let step1 = stepButtons.element(boundBy: 0)
         let step2 = stepButtons.element(boundBy: 1)
         JourneyHelpers.scrollTo(step1, in: todayScroll)
