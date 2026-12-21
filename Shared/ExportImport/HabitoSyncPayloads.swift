@@ -287,7 +287,7 @@ nonisolated struct SyncRecordEnvelope: Codable, Equatable, Sendable {
 
 // MARK: - HabitoSchemaV1 Converters
 
-extension HabitGroupPayload {
+nonisolated extension HabitGroupPayload {
     init(model: HabitGroup) {
         self.init(
             name: model.name,
@@ -332,7 +332,7 @@ extension HabitGroupPayload {
     }
 }
 
-extension HabitPayload {
+nonisolated extension HabitPayload {
     init(model: Habit) {
         self.init(
             name: model.name,
@@ -407,7 +407,7 @@ extension HabitPayload {
     }
 }
 
-extension RoutineStepPayload {
+nonisolated extension RoutineStepPayload {
     init(model: RoutineStep) {
         self.init(
             habitID: model.habitID,
@@ -455,7 +455,7 @@ extension RoutineStepPayload {
     }
 }
 
-extension HabitCheckInPayload {
+nonisolated extension HabitCheckInPayload {
     init(model: HabitCheckIn) {
         self.init(
             habitID: model.habitID,
@@ -509,7 +509,7 @@ extension HabitCheckInPayload {
     }
 }
 
-extension RoutineStepCheckInPayload {
+nonisolated extension RoutineStepCheckInPayload {
     init(model: RoutineStepCheckIn) {
         self.init(
             habitID: model.habitID,
@@ -557,7 +557,7 @@ extension RoutineStepCheckInPayload {
     }
 }
 
-extension SyncRecordEnvelope {
+nonisolated extension SyncRecordEnvelope {
     init(model: HabitGroup, serverSeq: Int64? = nil) {
         self.init(
             collection: .habitGroups,
