@@ -36,12 +36,7 @@ struct JournalCalendarSheet: View {
     }
 
     private var monthTitle: String {
-        let date = monthStart.date(calendar: calendar)
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.locale = .autoupdatingCurrent
-        formatter.dateFormat = "MMMM yyyy"
-        return formatter.string(from: date)
+        monthStart.date(calendar: calendar).formatted(.dateTime.month(.wide).year())
     }
 
     var body: some View {

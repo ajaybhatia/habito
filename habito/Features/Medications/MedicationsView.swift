@@ -210,7 +210,10 @@ struct MedicationsView: View {
     }
 
     private func dueDoseRow(_ item: DueDoseItem) -> some View {
-        HStack(alignment: .center, spacing: HabitoSpacing.sm) {
+        let isFutureDose = selectedDay == today &&
+            MedicationValidator.occurrenceDate(dayKey: item.dayKey, timeMinutes: item.timeMinutes, calendar: calendar) > Date()
+
+        return HStack(alignment: .center, spacing: HabitoSpacing.sm) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.medication.name)
                     .font(.body.weight(.medium))
@@ -242,7 +245,8 @@ struct MedicationsView: View {
                         .padding(.horizontal, HabitoSpacing.sm)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(item.status == .taken ? Color(.habitForest) : .accentColor)
+                .tint(item.status == .taken ? HabitColor.forest.color : .accentColor)
+                .disabled(isFutureDose)
                 .accessibilityLabel("Mark \(item.medication.name) taken")
                 .accessibilityIdentifier("medications.dose.taken.\(item.id)")
 
@@ -255,6 +259,7 @@ struct MedicationsView: View {
                         .padding(.horizontal, HabitoSpacing.sm)
                 }
                 .buttonStyle(.bordered)
+                .disabled(isFutureDose)
                 .accessibilityLabel("Skip \(item.medication.name)")
                 .accessibilityIdentifier("medications.dose.skip.\(item.id)")
             }
@@ -555,7 +560,7 @@ struct MedicationsView: View {
         if medication.doseAmount.rounded() == medication.doseAmount {
             amount = String(format: "%.0f", medication.doseAmount)
         } else {
-            amount = String(format: "%.2g", medication.doseAmount)
+            amount = medication.doseAmount.formatted(.number.precision(.fractionLength(0...2)))
         }
         return "\(amount) \(medication.doseUnit.displayName)"
     }

@@ -131,6 +131,7 @@ struct JournalView: View {
                     },
                     onDeleteTag: { id in
                         try journalService.deleteTag(id: id)
+                        savedTagIDs.removeAll { $0 == id }
                     }
                 )
             case .search:

@@ -71,10 +71,12 @@ struct MedicationEditorSheet: View {
         Section("Medication") {
             TextField("Name", text: $name)
                 .textInputAutocapitalization(.words)
+                .privacySensitive()
                 .accessibilityIdentifier("medications.editor.name")
 
             TextField("Amount", text: $doseAmountText)
                 .keyboardType(.decimalPad)
+                .privacySensitive()
                 .accessibilityIdentifier("medications.editor.amount")
 
             Picker("Unit", selection: $doseUnit) {
@@ -163,6 +165,7 @@ struct MedicationEditorSheet: View {
         Section("Notes (optional)") {
             TextField("Notes", text: $notes, axis: .vertical)
                 .lineLimit(3...6)
+                .privacySensitive()
                 .accessibilityIdentifier("medications.editor.notes")
         }
     }
@@ -275,7 +278,7 @@ struct MedicationEditorSheet: View {
         if value.rounded() == value {
             return String(format: "%.0f", value)
         }
-        return String(format: "%.2f", value)
+        return value.formatted(.number.precision(.fractionLength(0...2)))
     }
 
     private static func defaultTimeDate(calendar: Calendar) -> Date {

@@ -24,6 +24,7 @@ struct JournalSearchSheet: View {
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .submitLabel(.search)
+                            .privacySensitive()
                             .accessibilityIdentifier("journal.search.field")
                         if !query.isEmpty {
                             Button {

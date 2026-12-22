@@ -54,6 +54,7 @@ struct SkipDoseSheet: View {
                 Section("Note (optional)") {
                     TextField("Add a note", text: $note, axis: .vertical)
                         .lineLimit(3...5)
+                        .privacySensitive()
                         .accessibilityIdentifier("medications.skip.note")
                     Text("\(note.count)/200")
                         .font(.caption2)
@@ -79,6 +80,7 @@ struct SkipDoseSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }
                         .frame(minHeight: HabitoMetrics.minTapTarget)
+                        .disabled(note.count > 200)
                         .accessibilityIdentifier("medications.skip.save")
                 }
             }
