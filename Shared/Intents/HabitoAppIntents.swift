@@ -149,6 +149,47 @@ struct GetTodaySummaryIntent: AppIntent {
     }
 }
 
+struct LogWaterIntent: AppIntent {
+    static let title: LocalizedStringResource = "Log Water"
+    static let description = IntentDescription("Adds water intake to today's total.")
+
+    @Parameter(title: "Amount (ml)", default: 250)
+    var amountMl: Int
+
+    init() {
+        self.amountMl = WaterIntentService.defaultAmountMl
+    }
+
+    init(amountMl: Int = WaterIntentService.defaultAmountMl) {
+        self.amountMl = amountMl
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog {
+        let environment = AppEnvironment.fromBundle()
+        guard let store = try? HabitoStore.makeContainer(appGroupID: environment.appGroupID) else {
+            throw WaterIntentError.storeUnavailable
+        }
+        let context = ModelContext(store.container)
+        let defaults = AppGroup.userDefaults(for: environment.appGroupID)
+        let deviceID = DeviceIdentifier.loadOrCreate(defaults: defaults)
+        let privacyStore = PrivacySettingsStore(defaults: defaults)
+        let today = DayKey.dayKey(for: Date())
+
+        let result = try WaterIntentService.logWater(
+            amountMl: amountMl,
+            on: today,
+            isContentPrivacyEnabled: privacyStore.isContentPrivacyEnabled,
+            context: context,
+            deviceID: deviceID
+        )
+        return .result(
+            value: Int(result.totalMl.rounded()),
+            dialog: IntentDialog(stringLiteral: result.dialogText)
+        )
+    }
+}
+
 struct HabitoShortcutsProvider: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -177,6 +218,15 @@ struct HabitoShortcutsProvider: AppShortcutsProvider {
             ],
             shortTitle: "Today's Summary",
             systemImageName: "list.bullet.clipboard"
+        )
+        AppShortcut(
+            intent: LogWaterIntent(),
+            phrases: [
+                "Log water in \(.applicationName)",
+                "Add water in \(.applicationName)",
+            ],
+            shortTitle: "Log Water",
+            systemImageName: "drop.fill"
         )
     }
 }

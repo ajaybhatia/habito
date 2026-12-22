@@ -279,3 +279,107 @@ enum HabitIntentService {
         return "\(progress). \(remaining). Items: \(itemNames.joined(separator: ", "))."
     }
 }
+
+nonisolated enum WaterIntentError: Error, Sendable, Equatable, LocalizedError {
+    case invalidAmount
+    case waterLimitExceeded
+    case futureDateNotAllowed
+    case storeUnavailable
+    case updateFailed
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidAmount:
+            "Water amount must be greater than 0 ml and at most 25,000 ml."
+        case .waterLimitExceeded:
+            "Daily water intake cannot exceed 25,000 ml."
+        case .futureDateNotAllowed:
+            "Cannot log water for a future date."
+        case .storeUnavailable:
+            "Unable to open Habito data."
+        case .updateFailed:
+            "Unable to log water intake."
+        }
+    }
+}
+
+nonisolated struct WaterLogResult: Sendable, Equatable {
+    let dayKey: DayKey
+    let addedMl: Int
+    let totalMl: Double
+    let isContentPrivacyEnabled: Bool
+    let dialogText: String
+}
+
+enum WaterIntentService {
+    nonisolated static let defaultAmountMl = 250
+
+    @discardableResult
+    static func logWater(
+        amountMl: Int = defaultAmountMl,
+        on dayKey: DayKey,
+        isContentPrivacyEnabled: Bool = false,
+        context: ModelContext,
+        clock: any Clock = SystemClock(),
+        deviceID: String = DeviceIdentifier.loadOrCreate(),
+        calendarProvider: @escaping () -> Calendar = { DayKey.isoCalendar() },
+        reloadWidgets: () -> Void = { WidgetReloadHelper.reloadAllTimelines() }
+    ) throws -> WaterLogResult {
+        guard amountMl > 0, Double(amountMl) <= BodyValidator.waterRangeMl.upperBound else {
+            throw WaterIntentError.invalidAmount
+        }
+
+        let service = BodyService(
+            context: context,
+            clock: clock,
+            deviceID: deviceID,
+            calendarProvider: calendarProvider
+        )
+
+        let existingTotal = (try? service.metric(kind: .water, on: dayKey)?.value) ?? 0
+        let updated: BodyMetric
+        do {
+            updated = try service.addWater(ml: Double(amountMl), on: dayKey)
+        } catch BodyValidationError.invalidWater {
+            if existingTotal + Double(amountMl) > BodyValidator.waterRangeMl.upperBound {
+                throw WaterIntentError.waterLimitExceeded
+            }
+            throw WaterIntentError.invalidAmount
+        } catch BodyValidationError.futureDate {
+            throw WaterIntentError.futureDateNotAllowed
+        } catch {
+            throw WaterIntentError.updateFailed
+        }
+
+        reloadWidgets()
+
+        let totalMl = updated.value
+        let dialogText = formatDialog(
+            addedMl: amountMl,
+            totalMl: totalMl,
+            isContentPrivacyEnabled: isContentPrivacyEnabled
+        )
+
+        return WaterLogResult(
+            dayKey: dayKey,
+            addedMl: amountMl,
+            totalMl: totalMl,
+            isContentPrivacyEnabled: isContentPrivacyEnabled,
+            dialogText: dialogText
+        )
+    }
+
+    static func formatDialog(
+        addedMl: Int,
+        totalMl: Double,
+        isContentPrivacyEnabled: Bool
+    ) -> String {
+        if isContentPrivacyEnabled {
+            let label = ContentPrivacyRedactor.habitTitle("Water", isRedacted: true)
+            return "Logged \(label)."
+        }
+        let formattedAdded = BodyUnitConverter.formatWater(ml: Double(addedMl), unit: .ml)
+        let formattedTotal = BodyUnitConverter.formatWater(ml: totalMl, unit: .ml)
+        return "Logged \(formattedAdded) of water. Today's total: \(formattedTotal)."
+    }
+}
