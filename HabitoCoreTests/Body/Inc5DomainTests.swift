@@ -1,7 +1,6 @@
 import Foundation
 import SwiftData
 import Testing
-@testable import habito
 
 @Suite("Inc 5 Body, Workout & Cycle Domain")
 struct Inc5DomainTests {
