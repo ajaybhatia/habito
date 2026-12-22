@@ -65,28 +65,7 @@ final class BodyService {
         let existing = try fetchMetricIncludingDeleted(kind: .water, on: dayKey)
         let currentValue = (existing?.deletedAt == nil ? existing?.value : nil) ?? 0
         let total = try BodyValidator.validateWaterAddition(current: currentValue, delta: ml)
-
-        if let existing {
-            existing.value = total
-            existing.deletedAt = nil
-            StoreHelpers.stamp(existing, at: now, deviceID: deviceID)
-            try StoreHelpers.saveOrRollback(context)
-            return existing
-        }
-
-        let record = BodyMetric(
-            id: BodyMetric.deterministicID(kind: .water, dayKey: dayKey),
-            kindRaw: BodyMetricKind.water.rawValue,
-            dayKey: dayKey.rawValue,
-            value: total,
-            updatedAt: now,
-            deletedAt: nil,
-            isDirty: true,
-            modifiedByDeviceID: deviceID
-        )
-        context.insert(record)
-        try StoreHelpers.saveOrRollback(context)
-        return record
+        return try upsertMetric(kind: .water, value: total, on: dayKey, at: now)
     }
 
     func deleteMetric(kind: BodyMetricKind, on dayKey: DayKey) throws {

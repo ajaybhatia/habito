@@ -322,7 +322,7 @@ struct Inc5DomainTests {
         let lift = try service.createWorkout(
             WorkoutDraft(type: .strength, startedAt: sun, durationMinutes: 60, intensity: .moderate, distanceKm: 5.0, calories: 300)
         )
-        _ = try service.createWorkout(
+        let walk = try service.createWorkout(
             WorkoutDraft(type: .walk, startedAt: prevSun, durationMinutes: 30, intensity: .easy, distanceKm: 2.0)
         )
 
@@ -332,7 +332,7 @@ struct Inc5DomainTests {
 
         // Reverse-chronological history
         let history = try service.history()
-        #expect(history.map(\.id) == [lift.id, run.id, history[2].id])
+        #expect(history.map(\.id) == [lift.id, run.id, walk.id])
         #expect(history.first?.startedAt == sun)
 
         let crossYear = try service.weeklySummary(containing: DayKey(year: 2026, month: 1, day: 1), calendar: cal)
@@ -845,6 +845,12 @@ struct Inc5DomainTests {
         #expect(BodyUnitConverter.lToMl(.infinity) == .infinity)
         #expect(BodyUnitConverter.kmToMi(.nan).isNaN)
         #expect(BodyUnitConverter.miToKm(-.infinity) == -.infinity)
+
+        // formatWater handles non-finite and huge finite values without trapping
+        #expect(BodyUnitConverter.formatWater(ml: .nan, unit: .ml) == "— ml")
+        #expect(BodyUnitConverter.formatWater(ml: .infinity, unit: .ml) == "— ml")
+        #expect(BodyUnitConverter.formatWater(ml: -.infinity, unit: .l) == "— L")
+        #expect(BodyUnitConverter.formatWater(ml: 1e25, unit: .ml).hasSuffix(" ml"))
 
         // Negative values propagate linearly
         #expect(abs(BodyUnitConverter.kgToLb(-10) - (-22.046226218)) < 1e-9)

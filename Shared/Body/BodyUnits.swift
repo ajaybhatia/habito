@@ -135,11 +135,12 @@ nonisolated enum BodyUnitConverter {
     }
 
     static func formatWater(ml: Double, unit: WaterUnit) -> String {
+        guard ml.isFinite else { return "— \(unit.symbol)" }
         switch unit {
         case .ml:
-            "\(Int(ml.rounded())) \(unit.symbol)"
+            return String(format: "%.0f %@", ml.rounded(), unit.symbol)
         case .l:
-            String(format: "%.2f %@", mlToL(ml), unit.symbol)
+            return String(format: "%.2f %@", mlToL(ml), unit.symbol)
         }
     }
 

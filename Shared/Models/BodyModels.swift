@@ -526,7 +526,7 @@ nonisolated enum CycleValidationError: Error, Sendable, Equatable, LocalizedErro
 private nonisolated enum BodyTextValidation {
     static let notesMaxLength = 500
 
-    static func validateOptionalNote(_ raw: String?) throws -> (text: String?, error: TextFailure?) {
+    static func validateOptionalNote(_ raw: String?) -> (text: String?, error: TextFailure?) {
         guard let raw else { return (nil, nil) }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return (nil, nil) }
@@ -606,11 +606,6 @@ nonisolated enum BodyValidator {
     }
 
     static func validateNotFuture(_ dayKey: DayKey, today: DayKey) throws {
-        guard DayKey(rawValue: dayKey.rawValue) != nil,
-              DayKey(rawValue: today.rawValue) != nil
-        else {
-            throw BodyValidationError.invalidDayKey
-        }
         guard dayKey <= today else {
             throw BodyValidationError.futureDate
         }
@@ -656,7 +651,7 @@ nonisolated enum WorkoutValidator {
             }
         }
 
-        let noteResult = try BodyTextValidation.validateOptionalNote(draft.notes)
+        let noteResult = BodyTextValidation.validateOptionalNote(draft.notes)
         if let failure = noteResult.error {
             switch failure {
             case .tooLong: throw WorkoutValidationError.notesTooLong
@@ -680,7 +675,7 @@ nonisolated enum CycleValidator {
     static let noteMaxLength = BodyTextValidation.notesMaxLength
 
     static func validateNote(_ raw: String?) throws -> String? {
-        let noteResult = try BodyTextValidation.validateOptionalNote(raw)
+        let noteResult = BodyTextValidation.validateOptionalNote(raw)
         if let failure = noteResult.error {
             switch failure {
             case .tooLong: throw CycleValidationError.noteTooLong
@@ -700,11 +695,6 @@ nonisolated enum CycleValidator {
     }
 
     static func validateNotFuture(_ dayKey: DayKey, today: DayKey) throws {
-        guard DayKey(rawValue: dayKey.rawValue) != nil,
-              DayKey(rawValue: today.rawValue) != nil
-        else {
-            throw CycleValidationError.invalidDayKey
-        }
         guard dayKey <= today else {
             throw CycleValidationError.futureDate
         }
