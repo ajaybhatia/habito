@@ -79,6 +79,10 @@ enum HabitoStore {
 
     static func wipeAllUserData(in context: ModelContext, cursorStore: SyncCursorStore) throws {
         do {
+            try context.delete(model: BodyMetric.self)
+            try context.delete(model: BodyGoal.self)
+            try context.delete(model: Workout.self)
+            try context.delete(model: CycleDay.self)
             try context.delete(model: FoodEntry.self)
             try context.delete(model: CustomFood.self)
             try context.delete(model: FoodGoal.self)
@@ -93,6 +97,7 @@ enum HabitoStore {
         }
         try StoreHelpers.saveOrRollback(context)
         cursorStore.reset()
+        Task { await OFFCacheStore.shared.removeAll() }
     }
 
     private static func applyProtection(to url: URL, fileManager: FileManager) throws {
@@ -141,6 +146,13 @@ enum HabitoPerfSeeder {
         calendar: Calendar = DayKey.isoCalendar()
     ) throws {
         if resetExisting {
+            try context.delete(model: BodyMetric.self)
+            try context.delete(model: BodyGoal.self)
+            try context.delete(model: Workout.self)
+            try context.delete(model: CycleDay.self)
+            try context.delete(model: FoodEntry.self)
+            try context.delete(model: CustomFood.self)
+            try context.delete(model: FoodGoal.self)
             try context.delete(model: RoutineStepCheckIn.self)
             try context.delete(model: HabitCheckIn.self)
             try context.delete(model: RoutineStep.self)

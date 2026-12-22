@@ -11,6 +11,10 @@ nonisolated enum SyncCollection: String, CaseIterable, Codable, Sendable {
     case customFoods = "custom_foods"
     case foodEntries = "food_entries"
     case foodGoals = "food_goals"
+    case bodyMetrics = "body_metrics"
+    case bodyGoals = "body_goals"
+    case workouts = "workouts"
+    case cycleDays = "cycle_days"
 }
 
 /// Shared ISO-8601 date codec with fractional-seconds support.
@@ -261,6 +265,73 @@ nonisolated struct FoodGoalPayload: Codable, Equatable, Sendable {
     }
 }
 
+nonisolated struct BodyMetricPayload: Codable, Equatable, Sendable {
+    let kindRaw: String
+    let dayKey: String
+    let value: Double
+
+    init(kindRaw: String, dayKey: String, value: Double) {
+        self.kindRaw = kindRaw
+        self.dayKey = dayKey
+        self.value = value
+    }
+}
+
+nonisolated struct BodyGoalPayload: Codable, Equatable, Sendable {
+    let waterMl: Double?
+
+    init(waterMl: Double? = nil) {
+        self.waterMl = waterMl
+    }
+}
+
+nonisolated struct WorkoutPayload: Codable, Equatable, Sendable {
+    let typeRaw: String
+    let startedAt: Date
+    let durationMinutes: Int
+    let intensityRaw: String
+    let distanceKm: Double?
+    let calories: Double?
+    let notes: String?
+
+    init(
+        typeRaw: String,
+        startedAt: Date,
+        durationMinutes: Int,
+        intensityRaw: String,
+        distanceKm: Double? = nil,
+        calories: Double? = nil,
+        notes: String? = nil
+    ) {
+        self.typeRaw = typeRaw
+        self.startedAt = startedAt
+        self.durationMinutes = durationMinutes
+        self.intensityRaw = intensityRaw
+        self.distanceKm = distanceKm
+        self.calories = calories
+        self.notes = notes
+    }
+}
+
+nonisolated struct CycleDayPayload: Codable, Equatable, Sendable {
+    let dayKey: String
+    let flowRaw: String
+    let symptoms: [String]
+    let note: String?
+
+    init(
+        dayKey: String,
+        flowRaw: String,
+        symptoms: [String] = [],
+        note: String? = nil
+    ) {
+        self.dayKey = dayKey
+        self.flowRaw = flowRaw
+        self.symptoms = symptoms
+        self.note = note
+    }
+}
+
 /// Diet payload errors surfaced when a payload names an unknown enum case.
 nonisolated enum DietPayloadError: Error, Equatable, Sendable, LocalizedError {
     case invalidDayKey
@@ -275,6 +346,33 @@ nonisolated enum DietPayloadError: Error, Equatable, Sendable, LocalizedError {
             "Meal must be breakfast, lunch, dinner, or snacks."
         case .invalidFoodSource:
             "Food source must be IFCT, Open Food Facts, or custom."
+        }
+    }
+}
+
+/// Body, workout, and cycle payload errors surfaced when a payload names an unknown enum case.
+nonisolated enum BodyPayloadError: Error, Equatable, Sendable, LocalizedError {
+    case invalidDayKey
+    case invalidMetricKind
+    case invalidWorkoutType
+    case invalidWorkoutIntensity
+    case invalidCycleFlow
+    case invalidCycleSymptom
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidDayKey:
+            "Date is not valid."
+        case .invalidMetricKind:
+            "Metric kind must be weight, water, sleep, or mood."
+        case .invalidWorkoutType:
+            "Workout type is not valid."
+        case .invalidWorkoutIntensity:
+            "Workout intensity must be easy, moderate, or hard."
+        case .invalidCycleFlow:
+            "Cycle flow must be light, medium, or heavy."
+        case .invalidCycleSymptom:
+            "Cycle symptom is not valid."
         }
     }
 }
@@ -359,6 +457,94 @@ nonisolated extension FoodGoalPayload {
     }
 }
 
+// MARK: - Body, Workout & Cycle Payload Validation
+
+nonisolated extension BodyMetricPayload {
+    /// Validates with `BodyValidator`, matching what local writes store.
+    func validated() throws -> BodyMetricPayload {
+        guard DayKey(rawValue: dayKey) != nil else {
+            throw BodyPayloadError.invalidDayKey
+        }
+        guard let kind = BodyMetricKind(rawValue: kindRaw) else {
+            throw BodyPayloadError.invalidMetricKind
+        }
+        let validatedValue = try BodyValidator.validateMetric(kind: kind, value: value)
+        return BodyMetricPayload(kindRaw: kind.rawValue, dayKey: dayKey, value: validatedValue)
+    }
+}
+
+nonisolated extension BodyGoalPayload {
+    /// Validates with `BodyValidator`.
+    func validated() throws -> BodyGoalPayload {
+        if let waterMl {
+            let validatedWater = try BodyValidator.validateWaterGoal(waterMl)
+            return BodyGoalPayload(waterMl: validatedWater)
+        }
+        return BodyGoalPayload(waterMl: nil)
+    }
+}
+
+nonisolated extension WorkoutPayload {
+    /// Validates and normalizes with `WorkoutValidator`, matching what local writes store.
+    func validated(now: Date = .distantFuture) throws -> WorkoutPayload {
+        guard let type = WorkoutType(rawValue: typeRaw) else {
+            throw BodyPayloadError.invalidWorkoutType
+        }
+        guard let intensity = WorkoutIntensity(rawValue: intensityRaw) else {
+            throw BodyPayloadError.invalidWorkoutIntensity
+        }
+        let draft = try WorkoutValidator.validate(
+            WorkoutDraft(
+                type: type,
+                startedAt: startedAt,
+                durationMinutes: durationMinutes,
+                intensity: intensity,
+                distanceKm: distanceKm,
+                calories: calories,
+                notes: notes
+            ),
+            now: now
+        )
+        return WorkoutPayload(
+            typeRaw: draft.type.rawValue,
+            startedAt: draft.startedAt,
+            durationMinutes: draft.durationMinutes,
+            intensityRaw: draft.intensity.rawValue,
+            distanceKm: draft.distanceKm,
+            calories: draft.calories,
+            notes: draft.notes
+        )
+    }
+}
+
+nonisolated extension CycleDayPayload {
+    /// Validates and normalizes with `CycleValidator`, matching what local writes store.
+    func validated() throws -> CycleDayPayload {
+        guard DayKey(rawValue: dayKey) != nil else {
+            throw BodyPayloadError.invalidDayKey
+        }
+        guard let flow = CycleFlow(rawValue: flowRaw) else {
+            throw BodyPayloadError.invalidCycleFlow
+        }
+        var parsedSymptoms: [CycleSymptom] = []
+        parsedSymptoms.reserveCapacity(symptoms.count)
+        for rawSymptom in symptoms {
+            guard let symptom = CycleSymptom(rawValue: rawSymptom) else {
+                throw BodyPayloadError.invalidCycleSymptom
+            }
+            parsedSymptoms.append(symptom)
+        }
+        let normalizedSymptoms = CycleValidator.normalizeSymptoms(parsedSymptoms)
+        let validatedNote = try CycleValidator.validateNote(note)
+        return CycleDayPayload(
+            dayKey: dayKey,
+            flowRaw: flow.rawValue,
+            symptoms: normalizedSymptoms,
+            note: validatedNote
+        )
+    }
+}
+
 // MARK: - Unified Payload & Envelope
 
 nonisolated enum SyncRecordPayload: Equatable, Sendable {
@@ -370,6 +556,10 @@ nonisolated enum SyncRecordPayload: Equatable, Sendable {
     case customFood(CustomFoodPayload)
     case foodEntry(FoodEntryPayload)
     case foodGoal(FoodGoalPayload)
+    case bodyMetric(BodyMetricPayload)
+    case bodyGoal(BodyGoalPayload)
+    case workout(WorkoutPayload)
+    case cycleDay(CycleDayPayload)
 
     var collection: SyncCollection {
         switch self {
@@ -381,6 +571,10 @@ nonisolated enum SyncRecordPayload: Equatable, Sendable {
         case .customFood: .customFoods
         case .foodEntry: .foodEntries
         case .foodGoal: .foodGoals
+        case .bodyMetric: .bodyMetrics
+        case .bodyGoal: .bodyGoals
+        case .workout: .workouts
+        case .cycleDay: .cycleDays
         }
     }
 
@@ -394,6 +588,10 @@ nonisolated enum SyncRecordPayload: Equatable, Sendable {
         case .customFood(let payload): try payload.encode(to: encoder)
         case .foodEntry(let payload): try payload.encode(to: encoder)
         case .foodGoal(let payload): try payload.encode(to: encoder)
+        case .bodyMetric(let payload): try payload.encode(to: encoder)
+        case .bodyGoal(let payload): try payload.encode(to: encoder)
+        case .workout(let payload): try payload.encode(to: encoder)
+        case .cycleDay(let payload): try payload.encode(to: encoder)
         }
     }
 
@@ -415,10 +613,18 @@ nonisolated enum SyncRecordPayload: Equatable, Sendable {
             .foodEntry(try FoodEntryPayload(from: decoder))
         case .foodGoals:
             .foodGoal(try FoodGoalPayload(from: decoder))
+        case .bodyMetrics:
+            .bodyMetric(try BodyMetricPayload(from: decoder))
+        case .bodyGoals:
+            .bodyGoal(try BodyGoalPayload(from: decoder))
+        case .workouts:
+            .workout(try WorkoutPayload(from: decoder))
+        case .cycleDays:
+            .cycleDay(try CycleDayPayload(from: decoder))
         }
     }
 
-    /// Validates diet payloads with `DietValidator` before they are applied to the local store.
+    /// Validates diet, body, workout, and cycle payloads before they are applied to the local store.
     func validatedForApply() throws -> SyncRecordPayload {
         switch self {
         case .habitGroup, .habit, .routineStep, .habitCheckIn, .routineStepCheckIn:
@@ -429,6 +635,14 @@ nonisolated enum SyncRecordPayload: Equatable, Sendable {
             return .foodEntry(try payload.validated())
         case .foodGoal(let payload):
             return .foodGoal(try payload.validated())
+        case .bodyMetric(let payload):
+            return .bodyMetric(try payload.validated())
+        case .bodyGoal(let payload):
+            return .bodyGoal(try payload.validated())
+        case .workout(let payload):
+            return .workout(try payload.validated())
+        case .cycleDay(let payload):
+            return .cycleDay(try payload.validated())
         }
     }
 }
@@ -955,6 +1169,193 @@ nonisolated extension FoodGoalPayload {
     }
 }
 
+nonisolated extension BodyMetricPayload {
+    init(model: BodyMetric) {
+        self.init(
+            kindRaw: model.kindRaw,
+            dayKey: model.dayKey,
+            value: model.value
+        )
+    }
+
+    func toModel(
+        id: UUID,
+        updatedAt: Date,
+        deletedAt: Date? = nil,
+        isDirty: Bool,
+        modifiedByDeviceID: String
+    ) -> BodyMetric {
+        BodyMetric(
+            id: id,
+            kindRaw: kindRaw,
+            dayKey: dayKey,
+            value: value,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt,
+            isDirty: isDirty,
+            modifiedByDeviceID: modifiedByDeviceID
+        )
+    }
+
+    func apply(
+        to model: BodyMetric,
+        updatedAt: Date,
+        deletedAt: Date?,
+        isDirty: Bool,
+        modifiedByDeviceID: String
+    ) {
+        model.kindRaw = kindRaw
+        model.dayKey = dayKey
+        model.value = value
+        model.updatedAt = updatedAt
+        model.deletedAt = deletedAt
+        model.isDirty = isDirty
+        model.modifiedByDeviceID = modifiedByDeviceID
+    }
+}
+
+nonisolated extension BodyGoalPayload {
+    init(model: BodyGoal) {
+        self.init(waterMl: model.waterMl)
+    }
+
+    func toModel(
+        id: UUID,
+        updatedAt: Date,
+        deletedAt: Date? = nil,
+        isDirty: Bool,
+        modifiedByDeviceID: String
+    ) -> BodyGoal {
+        BodyGoal(
+            id: id,
+            waterMl: waterMl,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt,
+            isDirty: isDirty,
+            modifiedByDeviceID: modifiedByDeviceID
+        )
+    }
+
+    func apply(
+        to model: BodyGoal,
+        updatedAt: Date,
+        deletedAt: Date?,
+        isDirty: Bool,
+        modifiedByDeviceID: String
+    ) {
+        model.waterMl = waterMl
+        model.updatedAt = updatedAt
+        model.deletedAt = deletedAt
+        model.isDirty = isDirty
+        model.modifiedByDeviceID = modifiedByDeviceID
+    }
+}
+
+nonisolated extension WorkoutPayload {
+    init(model: Workout) {
+        self.init(
+            typeRaw: model.typeRaw,
+            startedAt: model.startedAt,
+            durationMinutes: model.durationMinutes,
+            intensityRaw: model.intensityRaw,
+            distanceKm: model.distanceKm,
+            calories: model.calories,
+            notes: model.notes
+        )
+    }
+
+    func toModel(
+        id: UUID,
+        updatedAt: Date,
+        deletedAt: Date? = nil,
+        isDirty: Bool,
+        modifiedByDeviceID: String
+    ) -> Workout {
+        Workout(
+            id: id,
+            typeRaw: typeRaw,
+            startedAt: startedAt,
+            durationMinutes: durationMinutes,
+            intensityRaw: intensityRaw,
+            distanceKm: distanceKm,
+            calories: calories,
+            notes: notes,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt,
+            isDirty: isDirty,
+            modifiedByDeviceID: modifiedByDeviceID
+        )
+    }
+
+    func apply(
+        to model: Workout,
+        updatedAt: Date,
+        deletedAt: Date?,
+        isDirty: Bool,
+        modifiedByDeviceID: String
+    ) {
+        model.typeRaw = typeRaw
+        model.startedAt = startedAt
+        model.durationMinutes = durationMinutes
+        model.intensityRaw = intensityRaw
+        model.distanceKm = distanceKm
+        model.calories = calories
+        model.notes = notes
+        model.updatedAt = updatedAt
+        model.deletedAt = deletedAt
+        model.isDirty = isDirty
+        model.modifiedByDeviceID = modifiedByDeviceID
+    }
+}
+
+nonisolated extension CycleDayPayload {
+    init(model: CycleDay) {
+        self.init(
+            dayKey: model.dayKey,
+            flowRaw: model.flowRaw,
+            symptoms: model.symptoms,
+            note: model.note
+        )
+    }
+
+    func toModel(
+        id: UUID,
+        updatedAt: Date,
+        deletedAt: Date? = nil,
+        isDirty: Bool,
+        modifiedByDeviceID: String
+    ) -> CycleDay {
+        CycleDay(
+            id: id,
+            dayKey: dayKey,
+            flowRaw: flowRaw,
+            symptoms: symptoms,
+            note: note,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt,
+            isDirty: isDirty,
+            modifiedByDeviceID: modifiedByDeviceID
+        )
+    }
+
+    func apply(
+        to model: CycleDay,
+        updatedAt: Date,
+        deletedAt: Date?,
+        isDirty: Bool,
+        modifiedByDeviceID: String
+    ) {
+        model.dayKey = dayKey
+        model.flowRaw = flowRaw
+        model.symptoms = symptoms
+        model.note = note
+        model.updatedAt = updatedAt
+        model.deletedAt = deletedAt
+        model.isDirty = isDirty
+        model.modifiedByDeviceID = modifiedByDeviceID
+    }
+}
+
 nonisolated extension SyncRecordEnvelope {
     init(model: HabitGroup, serverSeq: Int64? = nil) {
         self.init(
@@ -1045,6 +1446,54 @@ nonisolated extension SyncRecordEnvelope {
             collection: .foodGoals,
             id: model.id,
             data: .foodGoal(FoodGoalPayload(model: model)),
+            updatedAt: model.updatedAt,
+            deviceID: model.modifiedByDeviceID,
+            deletedAt: model.deletedAt,
+            serverSeq: serverSeq
+        )
+    }
+
+    init(model: BodyMetric, serverSeq: Int64? = nil) {
+        self.init(
+            collection: .bodyMetrics,
+            id: model.id,
+            data: .bodyMetric(BodyMetricPayload(model: model)),
+            updatedAt: model.updatedAt,
+            deviceID: model.modifiedByDeviceID,
+            deletedAt: model.deletedAt,
+            serverSeq: serverSeq
+        )
+    }
+
+    init(model: BodyGoal, serverSeq: Int64? = nil) {
+        self.init(
+            collection: .bodyGoals,
+            id: model.id,
+            data: .bodyGoal(BodyGoalPayload(model: model)),
+            updatedAt: model.updatedAt,
+            deviceID: model.modifiedByDeviceID,
+            deletedAt: model.deletedAt,
+            serverSeq: serverSeq
+        )
+    }
+
+    init(model: Workout, serverSeq: Int64? = nil) {
+        self.init(
+            collection: .workouts,
+            id: model.id,
+            data: .workout(WorkoutPayload(model: model)),
+            updatedAt: model.updatedAt,
+            deviceID: model.modifiedByDeviceID,
+            deletedAt: model.deletedAt,
+            serverSeq: serverSeq
+        )
+    }
+
+    init(model: CycleDay, serverSeq: Int64? = nil) {
+        self.init(
+            collection: .cycleDays,
+            id: model.id,
+            data: .cycleDay(CycleDayPayload(model: model)),
             updatedAt: model.updatedAt,
             deviceID: model.modifiedByDeviceID,
             deletedAt: model.deletedAt,

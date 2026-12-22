@@ -115,7 +115,7 @@ actor SyncEngine {
         status = .idle
     }
 
-    /// Pushes all dirty records in FK-safe order (`HabitGroup`, `Habit`, `RoutineStep`, `HabitCheckIn`, `RoutineStepCheckIn`, `CustomFood`, `FoodEntry`, `FoodGoal`).
+    /// Pushes all dirty records in FK-safe order (`HabitGroup`, `Habit`, `RoutineStep`, `HabitCheckIn`, `RoutineStepCheckIn`, `CustomFood`, `FoodEntry`, `FoodGoal`, `BodyMetric`, `BodyGoal`, `Workout`, `CycleDay`).
     @discardableResult
     func pushDirtyRecords() async throws -> Int {
         let snapshots = try collectDirtySnapshots()
@@ -354,6 +354,62 @@ actor SyncEngine {
             ))
         }
 
+        let dirtyBodyMetrics = try modelContext.fetch(
+            FetchDescriptor<BodyMetric>(predicate: #Predicate { $0.isDirty == true })
+        )
+        for metric in dirtyBodyMetrics {
+            let dto = try SyncRecordDTO(userID: userID, envelope: SyncRecordEnvelope(model: metric))
+            result.append(DirtySnapshot(
+                collection: .bodyMetrics,
+                id: metric.id,
+                updatedAt: metric.updatedAt,
+                deviceID: metric.modifiedByDeviceID,
+                dto: dto
+            ))
+        }
+
+        let dirtyBodyGoals = try modelContext.fetch(
+            FetchDescriptor<BodyGoal>(predicate: #Predicate { $0.isDirty == true })
+        )
+        for goal in dirtyBodyGoals {
+            let dto = try SyncRecordDTO(userID: userID, envelope: SyncRecordEnvelope(model: goal))
+            result.append(DirtySnapshot(
+                collection: .bodyGoals,
+                id: goal.id,
+                updatedAt: goal.updatedAt,
+                deviceID: goal.modifiedByDeviceID,
+                dto: dto
+            ))
+        }
+
+        let dirtyWorkouts = try modelContext.fetch(
+            FetchDescriptor<Workout>(predicate: #Predicate { $0.isDirty == true })
+        )
+        for workout in dirtyWorkouts {
+            let dto = try SyncRecordDTO(userID: userID, envelope: SyncRecordEnvelope(model: workout))
+            result.append(DirtySnapshot(
+                collection: .workouts,
+                id: workout.id,
+                updatedAt: workout.updatedAt,
+                deviceID: workout.modifiedByDeviceID,
+                dto: dto
+            ))
+        }
+
+        let dirtyCycleDays = try modelContext.fetch(
+            FetchDescriptor<CycleDay>(predicate: #Predicate { $0.isDirty == true })
+        )
+        for cycleDay in dirtyCycleDays {
+            let dto = try SyncRecordDTO(userID: userID, envelope: SyncRecordEnvelope(model: cycleDay))
+            result.append(DirtySnapshot(
+                collection: .cycleDays,
+                id: cycleDay.id,
+                updatedAt: cycleDay.updatedAt,
+                deviceID: cycleDay.modifiedByDeviceID,
+                dto: dto
+            ))
+        }
+
         return result
     }
 
@@ -408,6 +464,30 @@ actor SyncEngine {
                 }
             case .foodGoals:
                 if let model = try fetchFoodGoal(id: snapshot.id),
+                   model.updatedAt == snapshot.updatedAt,
+                   model.modifiedByDeviceID == snapshot.deviceID {
+                    model.isDirty = false
+                }
+            case .bodyMetrics:
+                if let model = try fetchBodyMetric(id: snapshot.id),
+                   model.updatedAt == snapshot.updatedAt,
+                   model.modifiedByDeviceID == snapshot.deviceID {
+                    model.isDirty = false
+                }
+            case .bodyGoals:
+                if let model = try fetchBodyGoal(id: snapshot.id),
+                   model.updatedAt == snapshot.updatedAt,
+                   model.modifiedByDeviceID == snapshot.deviceID {
+                    model.isDirty = false
+                }
+            case .workouts:
+                if let model = try fetchWorkout(id: snapshot.id),
+                   model.updatedAt == snapshot.updatedAt,
+                   model.modifiedByDeviceID == snapshot.deviceID {
+                    model.isDirty = false
+                }
+            case .cycleDays:
+                if let model = try fetchCycleDay(id: snapshot.id),
                    model.updatedAt == snapshot.updatedAt,
                    model.modifiedByDeviceID == snapshot.deviceID {
                     model.isDirty = false
@@ -629,6 +709,110 @@ actor SyncEngine {
                 ))
             }
             return true
+
+        case .bodyMetric(let metricPayload):
+            if let existing = try fetchBodyMetric(id: dto.id) {
+                guard SyncLWW.shouldApplyRemote(
+                    updatedAt: dto.updatedAt,
+                    deviceID: dto.deviceID,
+                    over: existing.updatedAt,
+                    deviceID: existing.modifiedByDeviceID
+                ) else { return false }
+                metricPayload.apply(
+                    to: existing,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                )
+            } else {
+                modelContext.insert(metricPayload.toModel(
+                    id: dto.id,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                ))
+            }
+            return true
+
+        case .bodyGoal(let goalPayload):
+            if let existing = try fetchBodyGoal(id: dto.id) {
+                guard SyncLWW.shouldApplyRemote(
+                    updatedAt: dto.updatedAt,
+                    deviceID: dto.deviceID,
+                    over: existing.updatedAt,
+                    deviceID: existing.modifiedByDeviceID
+                ) else { return false }
+                goalPayload.apply(
+                    to: existing,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                )
+            } else {
+                modelContext.insert(goalPayload.toModel(
+                    id: dto.id,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                ))
+            }
+            return true
+
+        case .workout(let workoutPayload):
+            if let existing = try fetchWorkout(id: dto.id) {
+                guard SyncLWW.shouldApplyRemote(
+                    updatedAt: dto.updatedAt,
+                    deviceID: dto.deviceID,
+                    over: existing.updatedAt,
+                    deviceID: existing.modifiedByDeviceID
+                ) else { return false }
+                workoutPayload.apply(
+                    to: existing,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                )
+            } else {
+                modelContext.insert(workoutPayload.toModel(
+                    id: dto.id,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                ))
+            }
+            return true
+
+        case .cycleDay(let cycleDayPayload):
+            if let existing = try fetchCycleDay(id: dto.id) {
+                guard SyncLWW.shouldApplyRemote(
+                    updatedAt: dto.updatedAt,
+                    deviceID: dto.deviceID,
+                    over: existing.updatedAt,
+                    deviceID: existing.modifiedByDeviceID
+                ) else { return false }
+                cycleDayPayload.apply(
+                    to: existing,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                )
+            } else {
+                modelContext.insert(cycleDayPayload.toModel(
+                    id: dto.id,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                ))
+            }
+            return true
         }
     }
 
@@ -676,6 +860,30 @@ actor SyncEngine {
 
     private func fetchFoodGoal(id: UUID) throws -> FoodGoal? {
         var descriptor = FetchDescriptor<FoodGoal>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return try modelContext.fetch(descriptor).first
+    }
+
+    private func fetchBodyMetric(id: UUID) throws -> BodyMetric? {
+        var descriptor = FetchDescriptor<BodyMetric>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return try modelContext.fetch(descriptor).first
+    }
+
+    private func fetchBodyGoal(id: UUID) throws -> BodyGoal? {
+        var descriptor = FetchDescriptor<BodyGoal>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return try modelContext.fetch(descriptor).first
+    }
+
+    private func fetchWorkout(id: UUID) throws -> Workout? {
+        var descriptor = FetchDescriptor<Workout>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return try modelContext.fetch(descriptor).first
+    }
+
+    private func fetchCycleDay(id: UUID) throws -> CycleDay? {
+        var descriptor = FetchDescriptor<CycleDay>(predicate: #Predicate { $0.id == id })
         descriptor.fetchLimit = 1
         return try modelContext.fetch(descriptor).first
     }

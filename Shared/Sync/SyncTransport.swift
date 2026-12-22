@@ -151,6 +151,14 @@ nonisolated struct SyncRecordDTO: Codable, Equatable, Sendable {
             return .foodEntry(try decoder.decode(FoodEntryPayload.self, from: raw))
         case .foodGoals:
             return .foodGoal(try decoder.decode(FoodGoalPayload.self, from: raw))
+        case .bodyMetrics:
+            return .bodyMetric(try decoder.decode(BodyMetricPayload.self, from: raw))
+        case .bodyGoals:
+            return .bodyGoal(try decoder.decode(BodyGoalPayload.self, from: raw))
+        case .workouts:
+            return .workout(try decoder.decode(WorkoutPayload.self, from: raw))
+        case .cycleDays:
+            return .cycleDay(try decoder.decode(CycleDayPayload.self, from: raw))
         }
     }
 
