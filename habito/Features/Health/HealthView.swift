@@ -56,6 +56,19 @@ struct HealthView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("health.cycle")
+
+                NavigationLink {
+                    MedicationsView()
+                } label: {
+                    healthModuleCard(
+                        title: "Medications",
+                        subtitle: "Schedules, doses & adherence",
+                        systemImage: "pills.fill",
+                        tint: HabitColor.plum.color
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("health.medications")
             }
             .padding(HabitoSpacing.lg)
         }
