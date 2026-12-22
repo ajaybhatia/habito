@@ -5,18 +5,18 @@ Risk: high
 
 ## Today
 
-Increments 1–5 deliver a runnable, local-first habit and health tracker for iPhone and iPad with accounts/auth UI, actor-based sync engine, `.habito.json` backup/restore, Supabase backend artifacts, local reminders/digests, biometric app lock/content privacy, Home/Lock Screen widgets, Control Center controls (`TodayProgressControl`, `LogWaterControl`), Shortcuts/App Intents (`LogWaterIntent` included), offline IFCT 2017 food logging, household measures, Open Food Facts search/barcode lookup, custom foods, daily macro goals, body metrics (`weight`, `water`, `sleep`, `mood`), workouts, and menstrual cycle tracking (with zero ovulation, fertile-window, or fertility predictions):
+Increments 1–6 deliver the complete v1 local-first habit and health tracker for iPhone and iPad with all five top-level destinations (`Today`, `Health`, `Journal`, `Insights`, `Settings`), accounts/auth UI, actor-based sync engine, `.habito.json` backup/restore, Supabase backend artifacts, local reminders/digests (including `MED_DOSE` medication reminders), biometric app lock/content privacy, Home/Lock Screen widgets, Control Center controls (`TodayProgressControl`, `LogWaterControl`), Shortcuts/App Intents (`CheckInHabitIntent`, `UndoCheckInIntent`, `GetTodaySummaryIntent`, `LogWaterIntent`, `AppendJournalIntent`), offline IFCT 2017 food logging, household measures, Open Food Facts search/barcode lookup, custom foods, daily macro goals, body metrics (`weight`, `water`, `sleep`, `mood`), workouts, menstrual cycle tracking (with zero ovulation, fertile-window, or fertility predictions), medications & supplements with 7/30-day adherence, and a daily Markdown journal with tags, shared mood, search, and calendar picker:
 
 - `habito.xcodeproj/project.xcproj` — Xcode 27 JSON project format with **4** targets: `habito` (app), `HabitoWidgets` (`HabitoWidgets.appex` extension), `HabitoCoreTests` (hostless Swift Testing bundle), and `HabitoUITests` (XCUITest bundle). Settings: `IPHONEOS_DEPLOYMENT_TARGET = 18.0`, `SWIFT_VERSION = 6.0`, `TARGETED_DEVICE_FAMILY = 1,2`, `PRODUCT_BUNDLE_IDENTIFIER = $(HABITO_BUNDLE_ID)` (with `.widgets`, `.core-tests`, and `.ui-tests` suffixes for extension and test targets), `CODE_SIGN_ENTITLEMENTS = habito/App/Habito.entitlements` (and `HabitoWidgets/HabitoWidgets.entitlements`), `INFOPLIST_FILE = habito/App/Info.plist` (includes `NSFaceIDUsageDescription` and `NSCameraUsageDescription`). Folders are synced by `target-membership` (`Shared/` includes `HabitoCoreTests`, `HabitoWidgets`, and `habito`), so Swift files inside a member folder compile without project edits. **Zero resolved SPM dependencies today** (`supabase-swift` is not yet wired into `project.xcproj`, so `SupabaseAuthClient` is `#if canImport(Supabase)` gated).
 - `Config/Shared.xcconfig` & `Config/Local.xcconfig.example` — Debug and Release reference `Config/Shared.xcconfig` (leaves `DEVELOPMENT_TEAM`, `HABITO_SUPABASE_HOST`, and `HABITO_SUPABASE_ANON_KEY` empty by default; optionally includes gitignored `Config/Local.xcconfig`).
 - `.gitignore` — ignores `Config/Local.xcconfig`, `xcuserdata/`, build artifacts, `.DS_Store`, and local agent/workflow tooling.
 - `scripts/verify.sh` — local verification script building `habito` (`CODE_SIGN_ALLOWED=NO`) and running `HabitoCoreTests`, plus `HabitoUITests` with `--ui` and Supabase `db reset` + pgTAP tests with `--supabase`.
-- `habito/App/**`, `habito/DesignSystem/**`, `habito/Features/{Habits,Today,History,Insights,Health,Diet,Body,Workouts,Cycle,Auth,Privacy,Settings}/**` — adaptive shell (`TabView` / `NavigationSplitView`) with `RootView` deep-link routing (`habito://today`, `habito://auth/confirm`, `habito://auth/reset`) and unmounting `mainShell` whenever `appLock.isLocked` or `appLock.showAppSwitcherCover` is true, `RemindersCoordinator` (`UNUserNotificationCenterDelegate`, reloading widget timelines on Content Privacy toggle and after non-`.ignored` notification actions), design tokens, Increment 1 feature views, `HabitRemindersSection`, Increment 2 auth UI (`AccountSyncCoordinator`, `AuthSheet`, `PasswordResetSheet`, `SignInMergeSheet`, `SignedOutBanner`), `PrivacyLockCoverView` / `AppSwitcherCoverView`, Settings sections (`AccountSection`, `SyncSection`, `BackupSection`, `RemindersSection`, `PrivacySection`, plus Increment 5 unit toggles `kg`/`lb`, `ml`/`L`, `km`/`mi`), Increment 4 `HealthView` / Diet diary views (`DietView`, `FoodSearchSheet`, `FoodLogSheet`, `BarcodeScannerSheet`, `DietGoalsSheet`, `CustomFoodsView` presented in a sheet from `diet.moreMenu`, `CustomFoodEditorSheet`, `DietAttributionSheet`), and Increment 5 Body, Workouts, and Cycle views (`7/30/90`-day Swift Charts, workout history/editor/Mon–Sun ISO weekly summary, and cycle month calendar with prediction disclaimer).
-- `Shared/{Support,Models,Schedule,Store,Stats,Auth,Sync,ExportImport,Reminders,Security,Widgets,Intents,Food,OpenFoodFacts,Body,Workouts,Cycle}/**` — platform-light domain layer compiled into `habito`, `HabitoCoreTests`, and `HabitoWidgets` (includes `HabitoSchemaV1` registering `DietSchema.models` and Increment 5 body/workouts/cycle models with 6 distinct UUIDv5 namespaces, `wipeAllUserData`, `HabitoPerfSeeder` resetting diet+body models, `ExportArchiveService` normalizing `validated()` payloads, `HabitRepository`, `CheckInService`, `ScheduleEngine`, `HabitStatsEngine`, `InsightFormatting`, `HistoryMonth`, `AuthService`, `AuthClientProtocol`, `SupabaseAuthClient`, `KeychainSessionStore`, `StoredSession`, `SyncEngine`, `SyncCursorStore`, `SyncTransport`/`InMemorySyncTransport`, `SyncLWW`, `HabitoExportArchive`, `ExportArchiveLimits`, `ReminderModels`, `ReminderPlanBuilder`, `ReminderScheduler`, `ReminderActionHandler`, `AppLockController`, `LocalAuthenticationClient`, `PrivacySettingsStore`, `ContentPrivacyRedactor`, `WidgetSnapshot`, `WidgetReloadHelper`, `HabitIntentService`, `HabitoAppIntents` including `LogWaterIntent`, `IFCTFoodModels`, `IFCTFoodRepository`, `DietService`, `OFFModels`, `OpenFoodFactsClient`, and `OFFCacheStore`).
+- `habito/App/**`, `habito/DesignSystem/**`, `habito/Features/{Habits,Today,History,Insights,Health,Diet,Body,Workouts,Cycle,Medications,Journal,Auth,Privacy,Settings}/**` — adaptive shell (`TabView` / `NavigationSplitView`) with `AppSection` exposing all 5 destinations (`Today`, `Health`, `Journal`, `Insights`, `Settings`), `RootView` deep-link routing (`habito://today`, `habito://auth/confirm`, `habito://auth/reset`) and unmounting `mainShell` whenever `appLock.isLocked` or `appLock.showAppSwitcherCover` is true, `RemindersCoordinator` (`UNUserNotificationCenterDelegate`, reconciling habits + medications and reloading widget timelines on Content Privacy toggle and after non-`.ignored` notification actions), design tokens, Increment 1 feature views, `HabitRemindersSection`, Increment 2 auth UI (`AccountSyncCoordinator`, `AuthSheet`, `PasswordResetSheet`, `SignInMergeSheet`, `SignedOutBanner`), `PrivacyLockCoverView` / `AppSwitcherCoverView`, Settings sections (`AccountSection`, `SyncSection`, `BackupSection`, `RemindersSection`, `PrivacySection`, plus Increment 5 unit toggles `kg`/`lb`, `ml`/`L`, `km`/`mi`), Increment 4 `HealthView` (linking to Diet, Body Metrics, Workouts, Cycle, and Medications) / Diet diary views (`DietView`, `FoodSearchSheet`, `FoodLogSheet`, `BarcodeScannerSheet`, `DietGoalsSheet`, `CustomFoodsView` presented in a sheet from `diet.moreMenu`, `CustomFoodEditorSheet`, `DietAttributionSheet`), Increment 5 Body, Workouts, and Cycle views (`7/30/90`-day Swift Charts, workout history/editor/Mon–Sun ISO weekly summary, and cycle month calendar with prediction disclaimer), and Increment 6 Medications (`MedicationsView`, `MedicationEditorSheet`, `SkipDoseSheet`) and Journal (`JournalView`, `JournalMarkdownPreview`, `JournalTagsSheet`, `JournalSearchSheet`, `JournalCalendarSheet`).
+- `Shared/{Support,Models,Schedule,Store,Stats,Auth,Sync,ExportImport,Reminders,Security,Widgets,Intents,Food,OpenFoodFacts,Body,Workouts,Cycle,Medications,Journal}/**` — platform-light domain layer compiled into `habito`, `HabitoCoreTests`, and `HabitoWidgets` (includes `HabitoSchemaV1` registering `DietSchema.models`, `BodySchema.models`, and `Inc6Schema.models` with 8 distinct UUIDv5 namespaces, `wipeAllUserData`, `HabitoPerfSeeder` resetting all 16 models, `ExportArchiveService` normalizing `validated()` payloads across all 16 collections, `HabitRepository`, `CheckInService`, `ScheduleEngine`, `HabitStatsEngine`, `InsightFormatting`, `HistoryMonth`, `AuthService`, `AuthClientProtocol`, `SupabaseAuthClient`, `KeychainSessionStore`, `StoredSession`, `SyncEngine`, `SyncCursorStore`, `SyncTransport`/`InMemorySyncTransport`, `SyncLWW`, `HabitoExportArchive`, `ExportArchiveLimits`, `ReminderModels` incl. `MED_DOSE`, `ReminderPlanBuilder`, `ReminderScheduler`, `ReminderActionHandler`, `AppLockController`, `LocalAuthenticationClient`, `PrivacySettingsStore`, `ContentPrivacyRedactor`, `WidgetSnapshot`, `WidgetReloadHelper`, `HabitIntentService`, `WaterIntentService`, `JournalIntentService`, `HabitoAppIntents` incl. `LogWaterIntent` and `AppendJournalIntent`, `IFCTFoodModels`, `IFCTFoodRepository`, `DietService`, `OFFModels`, `OpenFoodFactsClient`, `OFFCacheStore`, `BodyService`, `BodyUnits`, `WorkoutService`, `CycleService`, `MedicationService`, `MedicationAdherenceEngine`, and `JournalService`).
 - `habito/Resources/ifct/**`, `scripts/ingest-ifct.{mjs,lock.json}` — committed IFCT 2017 offline seed (528 foods) and 80 curated household measures across 74 foods generated by the pinned dev-time Node ingest script.
 - `HabitoWidgets/**` — `HabitoWidgetsBundle` (Home/Lock Screen widgets and Control Center `TodayProgressControl` and `LogWaterControl`) and `ToggleBinaryHabitWidgetIntent`.
 - `supabase/**` — `config.toml`, `migrations/0001_records.sql`, `tests/0001_records_rls_lww_test.sql`, and `functions/delete-account/index.ts`.
-- `HabitoCoreTests/{Auth,Sync,ExportImport,Reminders,Security,Intents,Food,OpenFoodFacts,Body}/**` and `HabitoUITests/{AuthSync,Journeys/Inc2JourneysTests.swift,Journeys/Inc3JourneysTests.swift,Journeys/Inc4JourneysTests.swift,Journeys/Inc5JourneysTests.swift}` — unit and UI tests for Increments 2–5.
+- `HabitoCoreTests/{Auth,Body,Domain,ExportImport,Food,Inc6,Intents,OpenFoodFacts,Reminders,Security,Stats,Support,Sync}/**` and `HabitoUITests/{AuthSync,Habits,History,Insights,Shell,Today,Journeys/Inc2JourneysTests.swift..Inc6JourneysTests.swift}` — unit and UI tests for Increments 1–6.
 - Toolchain: Xcode 27.3, Swift 6.0 mode, simulators iOS 26.5 / 27.0 / 27.2 / 27.3 (no iOS 18 runtime).
 
 Constraints that shape the design:
@@ -38,23 +38,92 @@ The local SwiftData store in the App Group container (`group.com.ajaybhatia.habi
 
 For the full v1, sync is an optional layer around that store (Increment 2): a `SyncEngine` actor pushes dirty records to one generic Supabase table `public.records(user_id, collection, id, data jsonb, updated_at, device_id, deleted_at, server_seq)` with row-level security, pushes upserts that a trigger guards with last-write-wins (`updated_at`, tie-broken by greater `device_id`), then pulls rows with `server_seq > cursor`. Realtime is deliberately absent; sync is triggered on launch, foreground, debounced after edits, on network return and manually. Later modules only add collections to `records` and models to the versioned schema — no new server tables.
 
-```text
-iPhone / iPad UI (SwiftUI, @Query reads, Liquid Glass / material fallback)
-   │ writes via services                                   ▲ reactive reads
-   ▼                                                       │
-Shared/  HabitRepository · CheckInService · FoodLogService · ...   (validation + sync metadata)
-   │                                                       │
-   ▼                                                       │
-SwiftData store (App Group container, VersionedSchema, tombstones)
-   │ dirty push (JSON rows)            ▲ pull by cursor (LWW apply)
-   ▼                                  │
-SyncEngine actor ──HTTPS──▶ Supabase PostgREST `records` (RLS, LWW trigger, server_seq)
-                              │
-                              └── auth.users ◀── Auth (email/password) · Edge Function delete-account
-Widgets / Control Center / App Intents / Notifications (Increment 3+) ──▶ same Shared services and store
+### High-level module & layer architecture
+
+```mermaid
+flowchart TD
+    subgraph AppShell["habito App Shell (TabView / NavigationSplitView)"]
+        Today["Today & History"]
+        Health["Health Hub (Diet, Body, Workouts, Cycle, Medications)"]
+        Journal["Journal Tab (Markdown, Tags, Mood, Search, Calendar)"]
+        Insights["Insights"]
+        Settings["Settings (Appearance, Account, Sync, Backup, Reminders, Privacy, Units)"]
+    end
+
+    subgraph Surfaces["Extensions & OS Surfaces"]
+        Widgets["HabitoWidgets & Control Center"]
+        Intents["App Intents / Shortcuts (HabitoShortcutsProvider)"]
+        Notif["UNUserNotificationCenter (RemindersCoordinator)"]
+    end
+
+    subgraph Shared["Shared/ Domain Services & Engines"]
+        HabitSvc["HabitRepository · CheckInService · ScheduleEngine · HabitStatsEngine"]
+        HealthSvc["DietService · BodyService · WorkoutService · CycleService · MedicationService · MedicationAdherenceEngine"]
+        JournalSvc["JournalService (Shared Mood via BodyService)"]
+        SyncExport["SyncEngine · ExportArchiveService · AuthService"]
+        SecuritySvc["AppLockController · PrivacySettingsStore · ContentPrivacyRedactor"]
+        ReminderSvc["ReminderPlanBuilder · ReminderScheduler · ReminderActionHandler"]
+    end
+
+    subgraph LocalStorage["On-Device Protected Storage"]
+        SwiftData["SwiftData Store (App Group Container, Data Protection)"]
+        Keychain["iOS Keychain (Session Tokens & Device ID)"]
+        Defaults["App Group UserDefaults (Device-Local Prefs & Cursor)"]
+    end
+
+    subgraph External["Optional External Services"]
+        Supabase["Builder's Supabase (Auth, public.records w/ RLS, delete-account)"]
+        OFF["Open Food Facts HTTPS (world.openfoodfacts.org, 30-day cache)"]
+    end
+
+    Today --> HabitSvc
+    Insights --> HabitSvc
+    Health --> HealthSvc
+    Journal --> JournalSvc
+    JournalSvc --> HealthSvc
+    Settings --> SyncExport
+    Settings --> SecuritySvc
+    Settings --> ReminderSvc
+
+    Widgets --> HabitSvc
+    Widgets --> HealthSvc
+    Intents --> HabitSvc
+    Intents --> HealthSvc
+    Intents --> JournalSvc
+    Notif --> ReminderSvc
+
+    HabitSvc --> SwiftData
+    HealthSvc --> SwiftData
+    JournalSvc --> SwiftData
+    SyncExport --> SwiftData
+    SyncExport --> Keychain
+    SyncExport --> Defaults
+    SecuritySvc --> Defaults
+    ReminderSvc --> Defaults
+
+    SyncExport -. "Optional Cloud Sync & Auth" .-> Supabase
+    HealthSvc -. "Optional Search & Barcode" .-> OFF
 ```
 
-Increment 1 builds the shell, `Shared/` habit domain, Today, History, Insights and Settings for a complete local habit tracker; the tab inventory starts as Today / Insights / Settings and grows as increments land (Health in Increment 4, Journal in Increment 6).
+### Optional offline-first sync & data flow
+
+```mermaid
+flowchart LR
+    LocalWrite["UI / Intent / Reminder Write"] --> Validate["Domain Validator & Deterministic UUIDv5"]
+    Validate --> LocalStore["SwiftData Store (isDirty = true, updatedAt, deviceID)"]
+    LocalStore -->|"Sync Trigger (Launch / Foreground / Debounced)"| SyncEngine["SyncEngine Actor"]
+    SyncEngine -->|"Push Batch (100, FK-safe order)"| Records["Supabase public.records (RLS + LWW Trigger)"]
+    Records -->|"Pull by server_seq > cursor (500/page)"| SyncEngine
+    SyncEngine -->|"LWW (updatedAt, deviceID COLLATE C)"| LocalStore
+
+    LocalStore -->|"Plaintext Warning + .fileExporter"| Export["ExportArchiveService (.habito.json, schemaVersion 1)"]
+    Export -->|".fileImporter (Merge / Replace)"| LocalStore
+
+    SettingsDel["Delete Account (JWT)"] -->|"POST /functions/v1/delete-account"| EdgeFn["Edge Function (Verified JWT -> Service Role)"]
+    EdgeFn -->|"Cascade Delete Auth User & Rows"| Records
+```
+
+Increments 1–6 are all shipped: Today, Health (Diet, Body Metrics, Workouts, Cycle, Medications), Journal, Insights, and Settings are all active in `AppSection`.
 
 ## Changes
 
@@ -85,7 +154,8 @@ Increment 1 builds the shell, `Shared/` habit domain, Today, History, Insights a
 | `habito/Features/Health/**`, `habito/Features/Diet/**` (Increment 4, shipped) | `HealthView`, `DietView`, `FoodSearchSheet`, `FoodLogSheet`, `BarcodeScannerSheet` (`NSCameraUsageDescription` requested only on scan + manual barcode entry), `DietGoalsSheet`, `CustomFoodsView` (presented in a sheet from `diet.moreMenu`), `CustomFoodEditorSheet`, `DietAttributionSheet`. |
 | `Shared/Body/**`, `Shared/Workouts/**`, `Shared/Cycle/**` (Increment 5, shipped) | Body metrics (`weight`, `water`, `sleep`, `mood` with canonical kg/ml/min/1–5 storage and unit conversion), workouts (7 types, Mon–Sun ISO weekly aggregation), menstrual cycle tracking (3-cycle rounded average prediction with ≥ 2 starts, exact disclaimer, zero fertility terms). |
 | `habito/Features/Body/**`, `habito/Features/Workouts/**`, `habito/Features/Cycle/**` (Increment 5, shipped) | Body metric views with 7/30/90-day Swift Charts, workout history/editor/weekly summary, cycle month calendar with flow/symptoms/notes and prediction disclaimer. |
-| `Shared/Health/**` (Increment 6) | Medications + adherence engine, journal entries/tags/search. |
+| `Shared/Medications/**`, `Shared/Journal/**` (Increment 6, shipped) | `MedicationService`, `MedicationAdherenceEngine` (7/30-day adherence including explicitly logged pre-creation doses while excluding unlogged pre-creation and paused doses), `JournalService` (single daily mood source of truth via `BodyService`, case/diacritic-insensitive search, tag CRUD, `appendText`, calendar entry markers). |
+| `habito/Features/Medications/**`, `habito/Features/Journal/**` (Increment 6, shipped) | `MedicationsView`, `MedicationEditorSheet`, `SkipDoseSheet`; `JournalView`, `JournalMarkdownPreview` (`http`/`https`-only link allowlist), `JournalTagsSheet`, `JournalSearchSheet`, `JournalCalendarSheet`. |
 | `supabase/**` (Increment 2, shipped) | `migrations/0001_records.sql` (records table, sequence, index, hardened LWW trigger, RLS, explicit grants), `functions/delete-account/index.ts`, `tests/0001_records_rls_lww_test.sql` (pgTAP), `config.toml`. |
 | `resources` / bundled seed (Increment 4, shipped) | `habito/Resources/ifct/foods.json`, `household-measures.json`; `scripts/ingest-ifct.mjs`, `scripts/ingest-ifct.lock.json`. |
 | `HabitoCoreTests/**`, `HabitoUITests/**` | Unit (Swift Testing, incl. `HabitoCoreTests/{Auth,Sync,ExportImport}/**`) and UI (XCUITest, incl. `HabitoUITests/{AuthSync,Journeys/Inc2JourneysTests.swift}`) suites. |
@@ -96,7 +166,7 @@ Increment 1 builds the shell, `Shared/` habit domain, Today, History, Insights a
 ### Local store
 
 - Store location: `FileManager.containerURL(forSecurityApplicationGroupIdentifier: appGroupID)/Habito.store`, file protection `completeUntilFirstUserAuthentication` (so notification actions and widgets can open the store while the device is locked after first unlock).
-- Schema: `HabitoSchemaV1: VersionedSchema` currently registers all Increment 1–5 models (including `DietSchema.models` for `custom_foods`, `food_entries`, and `food_goals`, plus `body_metrics`, `body_goals`, `workouts`, and `cycle_days`, all included in `wipeAllUserData`, `HabitoPerfSeeder`, sync, and `.habito.json` export/import with normalized `validated()` payloads); `Schema(versionedSchema: HabitoSchemaV1.self)` on the container. Six distinct UUIDv5 namespaces isolate deterministic row identities across check-ins, routine steps, food goals, body metrics, body goals, and cycle days. Future model changes should introduce a new `VersionedSchema` (`HabitoSchemaV2`, ...) with a lightweight `MigrationPlan` (see open follow-ups below); no destructive migrations.
+- Schema: `HabitoSchemaV1: VersionedSchema` currently registers all Increment 1–6 models (`HabitGroup`, `Habit`, `RoutineStep`, `HabitCheckIn`, `RoutineStepCheckIn`, `DietSchema.models`, `BodySchema.models`, and `Inc6Schema.models` across all 16 collections, all included in `wipeAllUserData`, `HabitoPerfSeeder`, sync, and `.habito.json` export/import with normalized `validated()` payloads); `Schema(versionedSchema: HabitoSchemaV1.self)` on the container. Eight distinct UUIDv5 namespaces isolate deterministic row identities across check-ins, routine steps, food goals, body metrics, body goals, cycle days, medication doses, and journal entries. Future model changes should introduce a new `VersionedSchema` (`HabitoSchemaV2`, ...) with a lightweight `MigrationPlan` (see open follow-ups below); no destructive migrations.
 - Common fields (protocol `SyncRecord`): `id: UUID`, `updatedAt: Date`, `deletedAt: Date?`, `isDirty: Bool`, `modifiedByDeviceID: String`. UI queries filter `deletedAt == nil`; sync sees tombstones.
 - Indices: `#Index` on `(habitID, dayKey)` and `dayKey` for check-ins, `(kindRaw, dayKey)` for body metrics, `(dayKey)` for journal/food/cycle/med dose.
 
@@ -129,10 +199,16 @@ Models added by later increments (same common fields, same `SyncRecord` protocol
 | 5 | `BodyGoal` / `body_goals` | `waterMl: Double?` | `UUIDv5(NS_BODY_GOAL, "daily")` |
 | 5 | `Workout` / `workouts` | `typeRaw`, `startedAt: Date`, `durationMinutes`, `intensityRaw`, `distanceKm?`, `calories?`, `notes?` | random UUID |
 | 5 | `CycleDay` / `cycle_days` | `dayKey`, `flowRaw` (`light`, `medium`, `heavy`), `symptoms: [String]`, `note?` | `UUIDv5(NS_CYCLE_DAY, "<dayKey>")` |
-| 6 | `Medication` / `medications` | `name`, `doseAmount`, `doseUnitRaw`, `scheduleRaw` (`daily`, `weekdays`), `weekdays: [Int]`, `timeMinutes: [Int]`, `notes?`, `isActive`, `pausedAt?`, `createdAt` | random UUID |
-| 6 | `MedicationDose` / `medication_doses` | `medicationID`, `dayKey`, `timeMinutes`, `stateRaw` (`taken`, `skipped`), `reasonRaw?`, `note?` | `UUIDv5(NS_MED_DOSE, "<medicationID>|<dayKey>|<timeMinutes>")` |
-| 6 | `JournalEntry` / `journal_entries` | `dayKey`, `bodyMarkdown`, `tagIDs: [UUID]`, `createdAt`; mood lives in `BodyMetric(kind: mood, dayKey)` (single source of truth, A-17) | `UUIDv5(NS_JOURNAL_ENTRY, "<dayKey>")` |
-| 6 | `JournalTag` / `journal_tags` | `name`, `normalizedName` (unique at app level), `createdAt` | random UUID |
+| 6 | `Medication` / `medications` | `name`, `doseAmount`, `doseUnitRaw` (`mg`, `mcg`, `g`, `ml`, `tablet`, `capsule`, `drop`, `puff`, `IU`), `scheduleRaw` (`daily`, `weekdays`), `weekdays: [Int]`, `timeMinutes: [Int]`, `notes?`, `isActive`, `pausedAt?`, `createdAt` | random UUID |
+| 6 | `MedicationDose` / `medication_doses` | `medicationID`, `dayKey`, `timeMinutes`, `stateRaw` (`taken`, `skipped`), `reasonRaw?` (`forgot`, `sideEffect`, `ranOut`, `other`), `note?` | `UUIDv5(NS_MED_DOSE, "<medicationID>\|<dayKey>\|<timeMinutes>")` |
+| 6 | `JournalEntry` / `journal_entries` | `dayKey`, `bodyMarkdown` (≤ 20,000 chars), `tagIDs: [UUID]`, `createdAt`; mood lives in `BodyMetric(kind: mood, dayKey)` (single source of truth via `BodyService`, A-17) | `UUIDv5(NS_JOURNAL_ENTRY, "<dayKey>")` |
+| 6 | `JournalTag` / `journal_tags` | `name` (≤ 24 chars), `normalizedName` (case/diacritic-folded in `en_US_POSIX`, unique at app level), `createdAt` | random UUID |
+
+Increment 6 domain rules:
+
+- **`MedicationAdherenceEngine`** evaluates scheduled occurrences over `[today - (days - 1), today]` up to `now` (`occurrence <= now`), excluding occurrences at or after `medication.pausedAt`. Unlogged occurrences prior to `medication.createdAt` are excluded from due counts, while **explicitly logged** `MedicationDose` rows prior to `medication.createdAt` are included so historical logging on newly added medications counts accurately.
+- **`JournalService`** delegates daily mood 1–5 reads and writes to `BodyService` (`BodyMetric` kind `.mood`), automatically soft-deletes an entry when body, tags, and mood are all cleared, deduplicates `tagIDs`, resurrects soft-deleted `JournalTag` rows sharing a `normalizedName`, removes deleted tag IDs from active entries, and provides case/diacritic-insensitive search (`JournalSearchMatch` with 120-char snippets) plus monthly entry markers (`entryDayKeys`).
+- **`JournalMarkdownPreview`** parses headings, paragraphs, blockquotes, bullet/ordered lists, fenced code blocks, and horizontal rules, renders inline Markdown via `AttributedString(markdown:options:)` (`.inlineOnlyPreservingWhitespace`), strips any link whose scheme is not `http`/`https` or lacks a non-empty host (`isAllowedWebURL`), and enforces the same allowlist in `.environment(\.openURL, ...)`.
 
 Device-local state lives in App Group `UserDefaults` (never synced, never exported): `appearance`, `unitSystem` (`metric`/`imperial` display), `privacy.appLockEnabled`, `privacy.contentPrivacyEnabled`, `reminders.digestSettings`, `reminders.habitTimes`, `lastAccountID`, `lastPulledSeq`, `deviceID` (also mirrored in Keychain; generated once per install).
 
@@ -204,10 +280,10 @@ A `before insert or update` trigger assigns `new.server_seq = nextval('public.re
 - **`DayKey`**: `yyyy-MM-dd` in the device-local calendar; `dayKey(for: Date, calendar:)`, `date(calendar:)`, comparison; week ranges Monday–Sunday via a Gregorian calendar with `firstWeekday = 2` and the device time zone, day arithmetic via `Calendar.date(byAdding: .day, ...)` (never 86 400 s).
 - **Supabase REST**: table `records` as above; auth endpoints through `supabase-swift` (`AuthClient`); Edge Function `POST /functions/v1/delete-account` with the user's bearer token, response `200 {"deleted": true}` or `401`/`500` with a generic message. Edge Function derives the user id only from the verified JWT; it accepts no user id from the body.
 - **Deep links**: URL scheme `habito`; `RootView` forwards incoming URLs to `AccountSyncCoordinator.handleDeepLink(_:)`. `habito://today` opens Today; `habito://auth/confirm` and `habito://auth/reset` are Supabase redirect URLs handled by `AuthService.handle(url:)`. Info.plist `CFBundleURLTypes` is registered.
-- **Notifications (Increment 3, shipped)**: categories `HABITO_HABIT_ACTIONABLE` (`HABITO_ACTION_MARK_DONE`, `HABITO_ACTION_SNOOZE_1H`), `HABITO_QUIT_ACTIONABLE` (`HABITO_ACTION_MARK_CLEAN`, `HABITO_ACTION_SNOOZE_1H`), and `HABITO_DIGEST` (open only); `MED_DOSE` follows in Increment 6. Identifiers deterministic: `habit-<habitID>-<dayKey>-<index>`, `digest-morning-<dayKey>`, `digest-evening-<dayKey>`, `snooze-<habitID>-<dayKey>-<epochSeconds>`. `RemindersCoordinator` serves as `UNUserNotificationCenterDelegate` and calls `WidgetReloadHelper.reloadAllTimelines()` on Content Privacy toggle and after non-`.ignored` notification actions (per T-27).
-- **App Intents (Increment 3+, shipped for habits & water)**: `CheckInHabitIntent(habit: HabitAppEntity, date = today)`, `UndoCheckInIntent(habit: HabitAppEntity, date = today)`, `GetTodaySummaryIntent()` (returns due/completed/remaining summary via `ContentPrivacyRedactor`), and `LogWaterIntent(amountMl = 250)` (Increment 5, paired with Control Center `LogWaterControl`), registered in `HabitoShortcutsProvider`. `AppendJournalIntent(text)` (Increment 6) follows later. They call the same services as the UI; errors are `LocalizedError` with safe messages.
+- **Notifications (Increments 3 & 6, shipped)**: categories `HABITO_HABIT_ACTIONABLE` (`HABITO_ACTION_MARK_DONE`, `HABITO_ACTION_SNOOZE_1H`), `HABITO_QUIT_ACTIONABLE` (`HABITO_ACTION_MARK_CLEAN`, `HABITO_ACTION_SNOOZE_1H`), `HABITO_DIGEST` (open only), and `MED_DOSE` (`HABITO_MED_TAKEN` "Taken", `HABITO_MED_SKIPPED` "Skipped", `HABITO_ACTION_SNOOZE_1H` "Snooze 1 hour"). Identifiers deterministic: `habit-<habitID>-<dayKey>-<index>`, `med-<medicationID>-<dayKey>-<timeMinutes>`, `digest-morning-<dayKey>`, `digest-evening-<dayKey>`, `snooze-<habitID>-<dayKey>-<epochSeconds>`, and `med-snooze-<medicationID>-<dayKey>-<timeMinutes>-<epochSeconds>`. `ReminderPlanBuilder` schedules active, unpaused medications alongside due habits within the 7-day / 60-notification budget (prioritizing snoozes) and includes medication due/remaining counts in morning and evening digests (combining counts into generic items when Content Privacy is enabled). `RemindersCoordinator` serves as `UNUserNotificationCenterDelegate` and calls `WidgetReloadHelper.reloadAllTimelines()` on Content Privacy toggle and after non-`.ignored` notification actions (per T-27).
+- **App Intents (Increments 3, 5 & 6, shipped)**: `CheckInHabitIntent(habit: HabitAppEntity, date = today)`, `UndoCheckInIntent(habit: HabitAppEntity, date = today)`, `GetTodaySummaryIntent()` (returns due/completed/remaining summary via `ContentPrivacyRedactor`), `LogWaterIntent(amountMl = 250)` (Increment 5, paired with Control Center `LogWaterControl`), and `AppendJournalIntent(text)` (Increment 6, backed by `JournalIntentService.appendJournal`, appending to today's `JournalEntry`, validating 1–20,000 chars and non-future date, reloading widget timelines, and respecting `ContentPrivacyRedactor`), registered in `HabitoShortcutsProvider`. They call the same services as the UI; errors are `LocalizedError` with safe messages.
 - **Documented Increment 3 trade-offs (T-25)**: `HabitEntityQuery` surfaces habit names in the Shortcuts picker, and App Lock is not enforced on widget toggles (`ToggleBinaryHabitWidgetIntent`) or App Intents mutations so quick check-ins remain accessible from the Home Screen and Shortcuts.
-- **Export archive (Increment 2)**: `{"format":"habito-export","schemaVersion":1,"exportedAt":"ISO-8601","appVersion":"1.0 (1)","collections":{"habits":[...],"food_entries":[...]}}`; each record is the synced payload plus `id` and `updatedAt` (no `deletedAt`, `isDirty`, `modifiedByDeviceID`). Import accepts only `format == habito-export`, `schemaVersion == 1`, known collections, bounded counts/sizes and typed fields; unknown fields ignored.
+- **Export archive & sync coverage (Increments 2, 4, 5 & 6, shipped)**: `{"format":"habito-export","schemaVersion":1,"exportedAt":"ISO-8601","appVersion":"1.0 (1)","collections":{"habits":[...],"medications":[...],"journal_entries":[...]}}`; covers all 16 `SyncCollection` values (`habit_groups`, `habits`, `routine_steps`, `habit_check_ins`, `routine_step_check_ins`, `custom_foods`, `food_entries`, `food_goals`, `body_metrics`, `body_goals`, `workouts`, `cycle_days`, `medications`, `medication_doses`, `journal_entries`, `journal_tags`), pushed by `SyncEngine` in FK-safe order (`Medication` before `MedicationDose`, `JournalTag` before `JournalEntry`) and normalized via `validated()` on export/import/sync pull. Each exported record is the synced payload plus `id` and `updatedAt` (no `deletedAt`, `isDirty`, `modifiedByDeviceID`). Import accepts only `format == habito-export`, `schemaVersion == 1`, known collections, bounded counts/sizes and typed fields; unknown fields ignored.
 - **IFCT seed (Increment 4)**: `{"meta":{"source":"ICMR-NIN IFCT 2017","dataset":"@ifct2017/compositions@2.0.9","license":"MIT","sha256":"<seed hash>","count":528},"foods":[{"code","name","scientificName","localNames","group","tags","per100g":{"energyKcal","proteinG","carbsG","fatG","fibreG"}}]}`; household measures `{"meta":{...},"measures":{"<foodCode>":[{"name":"1 katori","grams":150,"sourceNote":"..."}]}}`. `npx`-style dev dependency is pinned and the generated files are committed; runtime never calls npm.
 - **Open Food Facts (Increment 4)**: HTTPS only, host `world.openfoodfacts.org`, descriptive User-Agent, endpoints for name search and product-by-barcode, fields `code, product_name, brands, serving_size, quantity, nutriments`; mapping uses `energy-kcal_100g`, `proteins_100g`, `carbohydrates_100g`, `fat_100g`, `fiber_100g`; responses cached locally with fetch time for 30 days. Additive client contract only.
 
@@ -338,6 +414,12 @@ Anonymous internet caller (anon key only); authenticated user (legitimate tenant
 - Await `OFFCacheStore.shared.removeAll()` completion inside `wipeAllUserData`.
 - Apply uniform `isFinite` guards across unit formatters.
 
+### Open follow-ups (Increment 6 / T-50 security review)
+
+- Surface fixed safe messages instead of `error.localizedDescription` in `JournalTagsSheet` and `JournalView` alerts.
+- Review `MED_DOSE` notification action options (`.authenticationRequired` if lock-screen gating is desired over quick-action convenience).
+- Add `HabitoSchemaV2` lightweight migration plan when the next schema change ships.
+
 ### Data classification, retention and least privilege
 
 - Sensitive: all health/cycle/journal/habit content and tokens. Stored locally in the protected App Group container; in cloud only in the user's own Supabase project's `records` table behind RLS. Never sent to analytics (none exist). Only search terms/barcodes leave for Open Food Facts.
@@ -389,7 +471,7 @@ High-risk `build` tickets (T-02, T-05, and their later equivalents) receive inde
 
 - Release 1.0 is source-distributed; no existing production data or API consumers. Increments land sequentially on `main` via `xf/habito-v1/integration` (one PR per increment, merged after its Ship gate). The app stays runnable after every increment.
 - Supabase migrations (Increment 2) are additive and forward-only: `0001_records.sql` (table, sequence, index, hardened LWW trigger, RLS, explicit grants); applied by `npx supabase db push` or SQL editor; rollback on a personal project is dropping the table/function or reverting to a backup; README documents it.
-- Feature exposure uses the static `AppSection`/module availability list (no remote flags): Today/Insights/Settings in Increment 1; Health in Increment 4; Journal in Increment 6; Settings sections appear with their increments.
+- Feature exposure uses the static `AppSection`/module availability list (no remote flags): all 5 destinations (`Today`, `Health`, `Journal`, `Insights`, `Settings`) and all Settings sections are shipped and visible in v1.
 - Watch for: SwiftData migration failures (additive schemas only), sync error logs surfaced in UI, accessibility regressions in E2E. No hosted CI to watch.
 - Rollback: revert the increment branch (git revert of its merge commits) and redeploy nothing on device; cloud data remains owned by each builder and is not destroyed by reverting app code.
 
