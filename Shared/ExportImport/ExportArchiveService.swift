@@ -475,6 +475,14 @@ nonisolated enum ExportArchiveValidator {
             .foodEntry(try decoder.decode(FoodEntryPayload.self, from: data))
         case .foodGoals:
             .foodGoal(try decoder.decode(FoodGoalPayload.self, from: data))
+        case .bodyMetrics:
+            .bodyMetric(try decoder.decode(BodyMetricPayload.self, from: data))
+        case .bodyGoals:
+            .bodyGoal(try decoder.decode(BodyGoalPayload.self, from: data))
+        case .workouts:
+            .workout(try decoder.decode(WorkoutPayload.self, from: data))
+        case .cycleDays:
+            .cycleDay(try decoder.decode(CycleDayPayload.self, from: data))
         }
     }
 
@@ -533,6 +541,14 @@ nonisolated enum ExportArchiveValidator {
                 _ = try entry.validated()
             case .foodGoal(let goal):
                 _ = try goal.validated()
+            case .bodyMetric(let metric):
+                _ = try metric.validated()
+            case .bodyGoal(let goal):
+                _ = try goal.validated()
+            case .workout(let workout):
+                _ = try workout.validated()
+            case .cycleDay(let cycleDay):
+                _ = try cycleDay.validated()
             }
             return nil
         } catch let error as ValidationError {
@@ -550,6 +566,34 @@ nonisolated enum ExportArchiveValidator {
                 message: error.errorDescription ?? "Record field validation failed."
             )
         } catch let error as DietPayloadError {
+            return ArchiveValidationError(
+                code: .invalidRecordData,
+                collection: collection,
+                recordIndex: index,
+                message: error.errorDescription ?? "Record field validation failed."
+            )
+        } catch let error as BodyValidationError {
+            return ArchiveValidationError(
+                code: .invalidRecordData,
+                collection: collection,
+                recordIndex: index,
+                message: error.errorDescription ?? "Record field validation failed."
+            )
+        } catch let error as WorkoutValidationError {
+            return ArchiveValidationError(
+                code: .invalidRecordData,
+                collection: collection,
+                recordIndex: index,
+                message: error.errorDescription ?? "Record field validation failed."
+            )
+        } catch let error as CycleValidationError {
+            return ArchiveValidationError(
+                code: .invalidRecordData,
+                collection: collection,
+                recordIndex: index,
+                message: error.errorDescription ?? "Record field validation failed."
+            )
+        } catch let error as BodyPayloadError {
             return ArchiveValidationError(
                 code: .invalidRecordData,
                 collection: collection,
@@ -600,6 +644,18 @@ enum ExportArchiveService {
         let foodGoals = try context.fetch(
             FetchDescriptor<FoodGoal>(predicate: #Predicate { $0.deletedAt == nil })
         )
+        let bodyMetrics = try context.fetch(
+            FetchDescriptor<BodyMetric>(predicate: #Predicate { $0.deletedAt == nil })
+        )
+        let bodyGoals = try context.fetch(
+            FetchDescriptor<BodyGoal>(predicate: #Predicate { $0.deletedAt == nil })
+        )
+        let workouts = try context.fetch(
+            FetchDescriptor<Workout>(predicate: #Predicate { $0.deletedAt == nil })
+        )
+        let cycleDays = try context.fetch(
+            FetchDescriptor<CycleDay>(predicate: #Predicate { $0.deletedAt == nil })
+        )
 
         let byID: (ExportRecord, ExportRecord) -> Bool = {
             $0.id.uuidString.lowercased() < $1.id.uuidString.lowercased()
@@ -629,6 +685,18 @@ enum ExportArchiveService {
                 .sorted(by: byID),
             SyncCollection.foodGoals.rawValue: foodGoals
                 .map { ExportRecord(id: $0.id, updatedAt: $0.updatedAt, payload: .foodGoal(FoodGoalPayload(model: $0))) }
+                .sorted(by: byID),
+            SyncCollection.bodyMetrics.rawValue: bodyMetrics
+                .map { ExportRecord(id: $0.id, updatedAt: $0.updatedAt, payload: .bodyMetric(BodyMetricPayload(model: $0))) }
+                .sorted(by: byID),
+            SyncCollection.bodyGoals.rawValue: bodyGoals
+                .map { ExportRecord(id: $0.id, updatedAt: $0.updatedAt, payload: .bodyGoal(BodyGoalPayload(model: $0))) }
+                .sorted(by: byID),
+            SyncCollection.workouts.rawValue: workouts
+                .map { ExportRecord(id: $0.id, updatedAt: $0.updatedAt, payload: .workout(WorkoutPayload(model: $0))) }
+                .sorted(by: byID),
+            SyncCollection.cycleDays.rawValue: cycleDays
+                .map { ExportRecord(id: $0.id, updatedAt: $0.updatedAt, payload: .cycleDay(CycleDayPayload(model: $0))) }
                 .sorted(by: byID),
         ]
 
@@ -711,6 +779,18 @@ enum ExportArchiveService {
         let existingFoodGoals = Dictionary(
             uniqueKeysWithValues: (try context.fetch(FetchDescriptor<FoodGoal>())).map { ($0.id, $0) }
         )
+        let existingBodyMetrics = Dictionary(
+            uniqueKeysWithValues: (try context.fetch(FetchDescriptor<BodyMetric>())).map { ($0.id, $0) }
+        )
+        let existingBodyGoals = Dictionary(
+            uniqueKeysWithValues: (try context.fetch(FetchDescriptor<BodyGoal>())).map { ($0.id, $0) }
+        )
+        let existingWorkouts = Dictionary(
+            uniqueKeysWithValues: (try context.fetch(FetchDescriptor<Workout>())).map { ($0.id, $0) }
+        )
+        let existingCycleDays = Dictionary(
+            uniqueKeysWithValues: (try context.fetch(FetchDescriptor<CycleDay>())).map { ($0.id, $0) }
+        )
 
         if mode == .replace {
             let groupIDs = Set(archive.records(for: .habitGroups).map(\.id))
@@ -721,6 +801,10 @@ enum ExportArchiveService {
             let customFoodIDs = Set(archive.records(for: .customFoods).map(\.id))
             let foodEntryIDs = Set(archive.records(for: .foodEntries).map(\.id))
             let foodGoalIDs = Set(archive.records(for: .foodGoals).map(\.id))
+            let bodyMetricIDs = Set(archive.records(for: .bodyMetrics).map(\.id))
+            let bodyGoalIDs = Set(archive.records(for: .bodyGoals).map(\.id))
+            let workoutIDs = Set(archive.records(for: .workouts).map(\.id))
+            let cycleDayIDs = Set(archive.records(for: .cycleDays).map(\.id))
 
             softDeleted += softDeleteMissingActive(existingGroups, keeping: groupIDs, at: now, deviceID: deviceID)
             softDeleted += softDeleteMissingActive(existingHabits, keeping: habitIDs, at: now, deviceID: deviceID)
@@ -730,6 +814,10 @@ enum ExportArchiveService {
             softDeleted += softDeleteMissingActive(existingCustomFoods, keeping: customFoodIDs, at: now, deviceID: deviceID)
             softDeleted += softDeleteMissingActive(existingFoodEntries, keeping: foodEntryIDs, at: now, deviceID: deviceID)
             softDeleted += softDeleteMissingActive(existingFoodGoals, keeping: foodGoalIDs, at: now, deviceID: deviceID)
+            softDeleted += softDeleteMissingActive(existingBodyMetrics, keeping: bodyMetricIDs, at: now, deviceID: deviceID)
+            softDeleted += softDeleteMissingActive(existingBodyGoals, keeping: bodyGoalIDs, at: now, deviceID: deviceID)
+            softDeleted += softDeleteMissingActive(existingWorkouts, keeping: workoutIDs, at: now, deviceID: deviceID)
+            softDeleted += softDeleteMissingActive(existingCycleDays, keeping: cycleDayIDs, at: now, deviceID: deviceID)
         }
 
         // Apply in dependency order: groups -> habits -> steps -> check-ins -> step check-ins -> diet records.
@@ -809,7 +897,8 @@ enum ExportArchiveService {
         }
 
         for record in archive.records(for: .customFoods) {
-            guard case .customFood(let payload) = record.payload else { continue }
+            guard case .customFood(let rawPayload) = record.payload else { continue }
+            let payload = try rawPayload.validated()
             if let existing = existingCustomFoods[record.id] {
                 if mode == .replace || record.updatedAt > existing.updatedAt {
                     payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
@@ -824,7 +913,8 @@ enum ExportArchiveService {
         }
 
         for record in archive.records(for: .foodEntries) {
-            guard case .foodEntry(let payload) = record.payload else { continue }
+            guard case .foodEntry(let rawPayload) = record.payload else { continue }
+            let payload = try rawPayload.validated()
             if let existing = existingFoodEntries[record.id] {
                 if mode == .replace || record.updatedAt > existing.updatedAt {
                     payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
@@ -839,8 +929,73 @@ enum ExportArchiveService {
         }
 
         for record in archive.records(for: .foodGoals) {
-            guard case .foodGoal(let payload) = record.payload else { continue }
+            guard case .foodGoal(let rawPayload) = record.payload else { continue }
+            let payload = try rawPayload.validated()
             if let existing = existingFoodGoals[record.id] {
+                if mode == .replace || record.updatedAt > existing.updatedAt {
+                    payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
+                    updated += 1
+                } else {
+                    skipped += 1
+                }
+            } else {
+                context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
+                inserted += 1
+            }
+        }
+
+        for record in archive.records(for: .bodyMetrics) {
+            guard case .bodyMetric(let rawPayload) = record.payload else { continue }
+            let payload = try rawPayload.validated()
+            if let existing = existingBodyMetrics[record.id] {
+                if mode == .replace || record.updatedAt > existing.updatedAt {
+                    payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
+                    updated += 1
+                } else {
+                    skipped += 1
+                }
+            } else {
+                context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
+                inserted += 1
+            }
+        }
+
+        for record in archive.records(for: .bodyGoals) {
+            guard case .bodyGoal(let rawPayload) = record.payload else { continue }
+            let payload = try rawPayload.validated()
+            if let existing = existingBodyGoals[record.id] {
+                if mode == .replace || record.updatedAt > existing.updatedAt {
+                    payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
+                    updated += 1
+                } else {
+                    skipped += 1
+                }
+            } else {
+                context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
+                inserted += 1
+            }
+        }
+
+        for record in archive.records(for: .workouts) {
+            guard case .workout(let rawPayload) = record.payload else { continue }
+            let payload = try rawPayload.validated()
+            if let existing = existingWorkouts[record.id] {
+                if mode == .replace || record.updatedAt > existing.updatedAt {
+                    payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
+                    updated += 1
+                } else {
+                    skipped += 1
+                }
+            } else {
+                context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
+                inserted += 1
+            }
+        }
+
+        for record in archive.records(for: .cycleDays) {
+            guard case .cycleDay(let rawPayload) = record.payload else { continue }
+            let payload = try rawPayload.validated()
+            if let existing = existingCycleDays[record.id] {
                 if mode == .replace || record.updatedAt > existing.updatedAt {
                     payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
                     updated += 1
