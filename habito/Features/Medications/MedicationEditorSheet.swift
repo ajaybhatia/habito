@@ -278,7 +278,7 @@ struct MedicationEditorSheet: View {
         if value.rounded() == value {
             return String(format: "%.0f", value)
         }
-        return value.formatted(.number.precision(.fractionLength(0...2)))
+        return value.formatted(.number.grouping(.never).precision(.fractionLength(0...2)))
     }
 
     private static func defaultTimeDate(calendar: Calendar) -> Date {
