@@ -11,17 +11,20 @@ final class ReminderActionHandler {
 
     private let context: ModelContext
     private let checkInService: CheckInService
+    private let medicationService: MedicationService?
     private let scheduler: ReminderScheduler
     private let onDataChanged: (@MainActor () -> Void)?
 
     init(
         context: ModelContext,
         checkInService: CheckInService,
+        medicationService: MedicationService? = nil,
         scheduler: ReminderScheduler,
         onDataChanged: (@MainActor () -> Void)? = nil
     ) {
         self.context = context
         self.checkInService = checkInService
+        self.medicationService = medicationService
         self.scheduler = scheduler
         self.onDataChanged = onDataChanged
     }
@@ -31,6 +34,14 @@ final class ReminderActionHandler {
         userInfo: [String: String],
         isContentPrivacyEnabled: Bool? = nil
     ) async throws -> ActionResult {
+        if userInfo[ReminderIdentifiers.userInfoMedicationID] != nil {
+            return try await handleMedicationAction(
+                actionIdentifier: actionIdentifier,
+                userInfo: userInfo,
+                isContentPrivacyEnabled: isContentPrivacyEnabled
+            )
+        }
+
         guard let habitIDString = userInfo[ReminderIdentifiers.userInfoHabitID],
               let habitID = UUID(uuidString: habitIDString),
               let dayKeyString = userInfo[ReminderIdentifiers.userInfoDayKey],
@@ -97,6 +108,106 @@ final class ReminderActionHandler {
                 dayKey: dayKey,
                 steps: steps,
                 stepCheckIns: stepCheckIns,
+                isContentPrivacyEnabled: isContentPrivacyEnabled
+            )
+            return scheduled == nil ? .ignored : .snoozed
+
+        default:
+            return .ignored
+        }
+    }
+
+    private func handleMedicationAction(
+        actionIdentifier: String,
+        userInfo: [String: String],
+        isContentPrivacyEnabled: Bool?
+    ) async throws -> ActionResult {
+        guard let medicationService,
+              let medIDString = userInfo[ReminderIdentifiers.userInfoMedicationID],
+              let medicationID = UUID(uuidString: medIDString),
+              let dayKeyString = userInfo[ReminderIdentifiers.userInfoDayKey],
+              let dayKey = DayKey(rawValue: dayKeyString),
+              let timeString = userInfo[ReminderIdentifiers.userInfoTimeMinutes],
+              let timeMinutes = Int(timeString)
+        else {
+            return .ignored
+        }
+
+        guard let medication = try medicationService.medication(id: medicationID) else {
+            return .ignored
+        }
+
+        let doseID = MedicationDose.deterministicID(
+            medicationID: medicationID,
+            dayKey: dayKey,
+            timeMinutes: timeMinutes
+        )
+        var existingDescriptor = FetchDescriptor<MedicationDose>(
+            predicate: #Predicate { $0.id == doseID && $0.deletedAt == nil }
+        )
+        existingDescriptor.fetchLimit = 1
+        let alreadyLogged = (try context.fetch(existingDescriptor).first) != nil
+
+        switch actionIdentifier {
+        case ReminderIdentifiers.medTakenActionID:
+            if alreadyLogged {
+                await scheduler.cancelMedicationSnoozes(
+                    for: medicationID,
+                    on: dayKey,
+                    timeMinutes: timeMinutes
+                )
+                return .ignored
+            }
+            try medicationService.logDose(
+                medicationID: medicationID,
+                dayKey: dayKey,
+                timeMinutes: timeMinutes,
+                state: .taken
+            )
+            await scheduler.cancelMedicationSnoozes(
+                for: medicationID,
+                on: dayKey,
+                timeMinutes: timeMinutes
+            )
+            onDataChanged?()
+            return .completed
+
+        case ReminderIdentifiers.medSkippedActionID:
+            if alreadyLogged {
+                await scheduler.cancelMedicationSnoozes(
+                    for: medicationID,
+                    on: dayKey,
+                    timeMinutes: timeMinutes
+                )
+                return .ignored
+            }
+            try medicationService.logDose(
+                medicationID: medicationID,
+                dayKey: dayKey,
+                timeMinutes: timeMinutes,
+                state: .skipped
+            )
+            await scheduler.cancelMedicationSnoozes(
+                for: medicationID,
+                on: dayKey,
+                timeMinutes: timeMinutes
+            )
+            onDataChanged?()
+            return .completed
+
+        case ReminderIdentifiers.snoozeOneHourActionID:
+            if alreadyLogged {
+                await scheduler.cancelMedicationSnoozes(
+                    for: medicationID,
+                    on: dayKey,
+                    timeMinutes: timeMinutes
+                )
+                return .ignored
+            }
+            let scheduled = try await scheduler.scheduleMedicationSnooze(
+                medication: medication.snapshot,
+                dayKey: dayKey,
+                timeMinutes: timeMinutes,
                 isContentPrivacyEnabled: isContentPrivacyEnabled
             )
             return scheduled == nil ? .ignored : .snoozed

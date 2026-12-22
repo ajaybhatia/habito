@@ -383,3 +383,90 @@ enum WaterIntentService {
         return "Logged \(formattedAdded) of water. Today's total: \(formattedTotal)."
     }
 }
+
+nonisolated enum JournalIntentError: Error, Sendable, Equatable, LocalizedError {
+    case emptyText
+    case bodyTooLong
+    case invalidCharacters
+    case futureDateNotAllowed
+    case storeUnavailable
+    case updateFailed
+
+    var errorDescription: String? {
+        switch self {
+        case .emptyText:
+            "Journal text cannot be empty."
+        case .bodyTooLong:
+            "Journal entry must be 20,000 characters or fewer."
+        case .invalidCharacters:
+            "Journal text contains unsupported control characters."
+        case .futureDateNotAllowed:
+            "Cannot write a journal entry for a future date."
+        case .storeUnavailable:
+            "Unable to open Habito data."
+        case .updateFailed:
+            "Unable to save journal entry."
+        }
+    }
+}
+
+nonisolated struct JournalAppendResult: Sendable, Equatable {
+    let dayKey: DayKey
+    let totalLength: Int
+    let isContentPrivacyEnabled: Bool
+    let dialogText: String
+}
+
+enum JournalIntentService {
+    @discardableResult
+    static func appendJournal(
+        text: String,
+        on dayKey: DayKey,
+        isContentPrivacyEnabled: Bool = false,
+        context: ModelContext,
+        clock: any Clock = SystemClock(),
+        deviceID: String = DeviceIdentifier.loadOrCreate(),
+        calendarProvider: @escaping () -> Calendar = { DayKey.isoCalendar() },
+        reloadWidgets: () -> Void = { WidgetReloadHelper.reloadAllTimelines() }
+    ) throws -> JournalAppendResult {
+        let service = JournalService(
+            context: context,
+            clock: clock,
+            deviceID: deviceID,
+            calendarProvider: calendarProvider
+        )
+
+        let updated: JournalEntry
+        do {
+            updated = try service.appendText(text, on: dayKey)
+        } catch JournalValidationError.emptyAppendText {
+            throw JournalIntentError.emptyText
+        } catch JournalValidationError.bodyTooLong {
+            throw JournalIntentError.bodyTooLong
+        } catch JournalValidationError.invalidCharacters {
+            throw JournalIntentError.invalidCharacters
+        } catch JournalValidationError.futureDate {
+            throw JournalIntentError.futureDateNotAllowed
+        } catch {
+            throw JournalIntentError.updateFailed
+        }
+
+        reloadWidgets()
+
+        let dialogText = formatDialog(isContentPrivacyEnabled: isContentPrivacyEnabled)
+        return JournalAppendResult(
+            dayKey: dayKey,
+            totalLength: updated.bodyMarkdown.count,
+            isContentPrivacyEnabled: isContentPrivacyEnabled,
+            dialogText: dialogText
+        )
+    }
+
+    static func formatDialog(isContentPrivacyEnabled: Bool) -> String {
+        if isContentPrivacyEnabled {
+            let label = ContentPrivacyRedactor.habitTitle("journal", isRedacted: true)
+            return "Updated \(label)."
+        }
+        return "Appended to today's journal."
+    }
+}

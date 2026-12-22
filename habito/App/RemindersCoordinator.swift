@@ -136,12 +136,20 @@ final class RemindersCoordinator: NSObject, UNUserNotificationCenterDelegate {
         let stepCheckIns = ((try? context.fetch(
             FetchDescriptor<RoutineStepCheckIn>(predicate: #Predicate { $0.deletedAt == nil })
         )) ?? []).compactMap(\.snapshot)
+        let medications = ((try? context.fetch(
+            FetchDescriptor<Medication>(predicate: #Predicate { $0.deletedAt == nil })
+        )) ?? []).map(\.snapshot)
+        let medicationDoses = ((try? context.fetch(
+            FetchDescriptor<MedicationDose>(predicate: #Predicate { $0.deletedAt == nil })
+        )) ?? []).compactMap(\.snapshot)
 
         try? await scheduler.reconcile(
             habits: habits,
             steps: steps,
             checkIns: checkIns,
-            stepCheckIns: stepCheckIns
+            stepCheckIns: stepCheckIns,
+            medications: medications,
+            medicationDoses: medicationDoses
         )
     }
 
@@ -153,9 +161,14 @@ final class RemindersCoordinator: NSObject, UNUserNotificationCenterDelegate {
             context: modelContainer.mainContext,
             deviceID: deviceID
         )
+        let medicationService = MedicationService(
+            context: modelContainer.mainContext,
+            deviceID: deviceID
+        )
         let handler = ReminderActionHandler(
             context: modelContainer.mainContext,
             checkInService: checkInService,
+            medicationService: medicationService,
             scheduler: scheduler
         )
         if let result = try? await handler.handle(
