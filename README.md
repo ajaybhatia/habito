@@ -138,7 +138,7 @@ Key tracked files:
 ### Setting up your own Supabase project
 
 1. Create a new project in the Supabase Dashboard (or start locally with `npx supabase start`).
-2. Apply the migration: run `npx supabase db push` against your linked project, or paste `supabase/migrations/0001_records.sql` into the Supabase **SQL Editor**.
+2. Apply the migration: link your project with `npx supabase link --project-ref <project-ref>` and run `npx supabase db push`, or paste `supabase/migrations/0001_records.sql` into the Supabase **SQL Editor**.
 3. Deploy the account-deletion Edge Function:
    ```bash
    npx supabase functions deploy delete-account

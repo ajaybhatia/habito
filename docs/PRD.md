@@ -262,6 +262,7 @@ Today is the daily timeline for everything due on the device-local date, with ch
 - [x] AC-22.1 The local store sits in the App Group container under iOS data protection, and habit, journal or health content, notes and tokens are never written to system logs or error messages.
 - [ ] AC-22.2 Every cloud table has row-level security: anonymous requests and another authenticated user can neither read nor insert, update or delete another user's rows; tests against local Supabase prove it.
 - [ ] AC-22.3 The `delete-account` Edge Function accepts only a valid user token, deletes only that user's rows and auth user, rejects missing or invalid tokens with 401, and never exposes the service-role key.
+  *Note: AC-22.2, AC-22.3, and AC-23.3 remain unchecked because live local Supabase, pgTAP, and Edge Function CLI execution was not run in this environment (static SQL and Edge Function audits passed in T-50).*
 - [x] AC-22.4 No secret (service-role key, user token, signing secret) exists in repository files or git history; `Local.xcconfig` is gitignored and the example holds placeholders; the anon key is the only client credential.
 - [x] AC-22.5 Outbound requests go only to the configured Supabase host (auth, REST, functions) and `world.openfoodfacts.org` (search, barcode); there are no analytics, ads or tracking SDKs and no HealthKit request.
 - [x] AC-22.6 Export files are written only on explicit user action after a plaintext warning; account deletion removes cloud data and offers local removal.
