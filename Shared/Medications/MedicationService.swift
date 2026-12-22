@@ -68,14 +68,18 @@ nonisolated enum MedicationAdherenceEngine {
                     calendar: calendar
                 )
                 guard occurrence <= now else { continue }
-                guard occurrence >= medication.createdAt else { continue }
                 if let pausedAt = medication.pausedAt, occurrence >= pausedAt {
                     continue
                 }
 
-                dueCount += 1
                 let key = "\(day.rawValue)|\(timeMinutes)"
-                if let logged = doseLookup[key] {
+                let logged = doseLookup[key]
+                if logged == nil {
+                    guard occurrence >= medication.createdAt else { continue }
+                }
+
+                dueCount += 1
+                if let logged {
                     switch logged.state {
                     case .taken: takenCount += 1
                     case .skipped: skippedCount += 1
