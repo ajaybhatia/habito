@@ -39,6 +39,15 @@ A local-first habit and health tracker for iPhone and iPad, built with SwiftUI a
 - **Daily calorie & macro goals**: configurable kcal, protein, carbs, and fat targets (`FoodGoal`).
 - **Sync & backup**: `custom_foods`, `food_entries`, and `food_goals` are included in the sync engine and `.habito.json` export/import archive.
 
+### Increment 5 — Body, workouts & cycle (shipped)
+
+- **Body metrics**: `weight`, `water` (accumulating with quick-add and daily goal), `sleep`, and `mood` (single source of truth shared with later Journal entries). Stored canonically in kg, ml, minutes, and 1–5; displayed with configurable `kg`/`lb`, `ml`/`L`, and `km`/`mi` unit toggles in Settings. Includes 7/30/90-day Swift Charts.
+- **Workouts**: 7 workout types, intensity levels, optional distance (run, walk, cycle, swim), calories, and 500-character notes. Provides reverse-chronological history, edit/delete with confirmation, and a Monday–Sunday ISO weekly summary.
+- **Menstrual cycle tracking**: month calendar with flow intensity, symptoms, and 500-character notes. Predicts next period start using a 3-cycle rounded average when ≥ 2 starts are recorded, with the exact disclaimer `"Prediction only — not a method of contraception"`. Contains zero ovulation, fertile-window, or fertility predictions.
+- **Shortcuts & Control Center**: `LogWaterIntent(amountMl = 250)` and `LogWaterControl` (iOS 18+).
+- **Sync & backup**: `body_metrics`, `body_goals`, `workouts`, and `cycle_days` are included in the sync engine and `.habito.json` export/import archive.
+- **Increment 4 follow-up cleanups**: `HabitoPerfSeeder` resets diet and body models, `wipeAllUserData` triggers `OFFCacheStore.shared.removeAll()`, and `ExportArchiveService` normalizes `validated()` payloads.
+
 > **Current integration limitations (honesty note):**
 > - `supabase-swift` is **not** yet added to `habito.xcodeproj/project.xcproj`, so `SupabaseAuthClient` is gated behind `#if canImport(Supabase)` and the project currently builds with zero resolved SPM dependencies.
 > - No production `SupabaseSyncTransport` is wired in `AccountSyncCoordinator.syncNow()` yet.
@@ -49,7 +58,6 @@ A local-first habit and health tracker for iPhone and iPad, built with SwiftUI a
 
 Later increments build on the same local SwiftData store and shared service layer:
 
-- **Increment 5 — Body, workouts & cycle (planned)**: weight, water, sleep, and mood metrics, workout logging, menstrual cycle tracking and prediction.
 - **Increment 6 — Medications, journal & polish (planned)**: medication schedules and adherence, Markdown journal with tags and search, final v1 docs and polish.
 
 ## Requirements
@@ -65,13 +73,13 @@ Later increments build on the same local SwiftData store and shared service laye
 
 | Path | Purpose |
 |---|---|
-| `Shared/` | Platform-light domain layer compiled into `habito`, hostless `HabitoCoreTests`, and `HabitoWidgets`. Contains `Support/`, `Models/`, `Schedule/`, `Store/`, `Stats/`, `Auth/`, `Sync/`, `ExportImport/`, `Reminders/`, `Security/`, `Widgets/`, `Intents/`, `Food/`, `OpenFoodFacts/`. |
-| `HabitoWidgets/` | WidgetKit extension target (`HabitoWidgets.appex`, `$(HABITO_BUNDLE_ID).widgets`) providing Home/Lock Screen widgets, `ToggleBinaryHabitWidgetIntent`, and Control Center `TodayProgressControl`. |
-| `habito/` | SwiftUI app target: `App/` shell (including `RemindersCoordinator.swift`), `DesignSystem/` tokens and shared views, `Features/` (`Today`, `Habits`, `History`, `Insights`, `Health`, `Diet`, `Auth`, `Privacy`, `Settings`), and `Resources/ifct/` bundled seed JSON. |
+| `Shared/` | Platform-light domain layer compiled into `habito`, hostless `HabitoCoreTests`, and `HabitoWidgets`. Contains `Support/`, `Models/`, `Schedule/`, `Store/`, `Stats/`, `Auth/`, `Sync/`, `ExportImport/`, `Reminders/`, `Security/`, `Widgets/`, `Intents/`, `Food/`, `OpenFoodFacts/`, `Body/`, `Workouts/`, `Cycle/`. |
+| `HabitoWidgets/` | WidgetKit extension target (`HabitoWidgets.appex`, `$(HABITO_BUNDLE_ID).widgets`) providing Home/Lock Screen widgets, `ToggleBinaryHabitWidgetIntent`, `TodayProgressControl`, and `LogWaterControl`. |
+| `habito/` | SwiftUI app target: `App/` shell (including `RemindersCoordinator.swift`), `DesignSystem/` tokens and shared views, `Features/` (`Today`, `Habits`, `History`, `Insights`, `Health`, `Diet`, `Body`, `Workouts`, `Cycle`, `Auth`, `Privacy`, `Settings`), and `Resources/ifct/` bundled seed JSON. |
 | `supabase/` | Local Supabase config (`config.toml`), SQL migrations (`migrations/0001_records.sql`), pgTAP tests (`tests/0001_records_rls_lww_test.sql`), and `functions/delete-account/index.ts`. |
 | `Config/` | `Shared.xcconfig` defaults and `Local.xcconfig.example` template. `Local.xcconfig` is gitignored. |
-| `HabitoCoreTests/` | Hostless unit test suite using Swift Testing (`import Testing`, `@Test`, `#expect`), including `Auth/`, `Sync/`, `ExportImport/`, `Reminders/`, `Security/`, and `Intents/`. |
-| `HabitoUITests/` | XCUITest end-to-end suite targeting `habito`, including `AuthSync/`, `Journeys/Inc2JourneysTests.swift`, and `Journeys/Inc3JourneysTests.swift`. |
+| `HabitoCoreTests/` | Hostless unit test suite using Swift Testing (`import Testing`, `@Test`, `#expect`), including `Auth/`, `Sync/`, `ExportImport/`, `Reminders/`, `Security/`, `Intents/`, `Food/`, `OpenFoodFacts/`, and `Body/`. |
+| `HabitoUITests/` | XCUITest end-to-end suite targeting `habito`, including `AuthSync/`, `Journeys/Inc2JourneysTests.swift`, `Journeys/Inc3JourneysTests.swift`, `Journeys/Inc4JourneysTests.swift`, and `Journeys/Inc5JourneysTests.swift`. |
 | `scripts/` | Local verification script (`verify.sh`, supporting `--ui` and `--supabase`) and dev-time IFCT ingest script (`ingest-ifct.mjs`, `ingest-ifct.lock.json`). |
 | `docs/` | [ARCHITECTURE.md](docs/ARCHITECTURE.md), [PRD.md](docs/PRD.md), and ADRs in [docs/adr/](docs/adr/). |
 
