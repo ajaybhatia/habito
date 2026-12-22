@@ -313,6 +313,11 @@ nonisolated final class Inc5JourneysTests: XCTestCase {
         crampsButton.tap()
 
         let noteField = JourneyHelpers.element("cycle.editor.note", in: app)
+        if !noteField.exists {
+            for _ in 0..<4 where !noteField.exists {
+                app.swipeUp()
+            }
+        }
         XCTAssertTrue(noteField.waitForExistence(timeout: 3), "Expected cycle.editor.note")
         JourneyHelpers.replaceText(in: noteField, with: "Day 1")
 
