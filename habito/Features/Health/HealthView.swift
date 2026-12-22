@@ -17,6 +17,45 @@ struct HealthView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("health.diet")
+
+                NavigationLink {
+                    BodyMetricsView()
+                } label: {
+                    healthModuleCard(
+                        title: "Body Metrics",
+                        subtitle: "Weight, water, sleep & mood",
+                        systemImage: "figure.stand",
+                        tint: HabitColor.teal.color
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("health.body")
+
+                NavigationLink {
+                    WorkoutsView()
+                } label: {
+                    healthModuleCard(
+                        title: "Workouts",
+                        subtitle: "Sessions, history & weekly summary",
+                        systemImage: "figure.run",
+                        tint: HabitColor.coral.color
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("health.workouts")
+
+                NavigationLink {
+                    CycleView()
+                } label: {
+                    healthModuleCard(
+                        title: "Cycle",
+                        subtitle: "Period log & cycle calendar",
+                        systemImage: "calendar.circle",
+                        tint: HabitColor.rose.color
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("health.cycle")
             }
             .padding(HabitoSpacing.lg)
         }
