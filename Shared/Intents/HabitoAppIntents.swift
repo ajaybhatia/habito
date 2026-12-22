@@ -190,6 +190,44 @@ struct LogWaterIntent: AppIntent {
     }
 }
 
+struct AppendJournalIntent: AppIntent {
+    static let title: LocalizedStringResource = "Append Journal"
+    static let description = IntentDescription("Appends text to today's journal entry.")
+
+    @Parameter(title: "Text")
+    var text: String
+
+    init() {
+        self.text = ""
+    }
+
+    init(text: String) {
+        self.text = text
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let environment = AppEnvironment.fromBundle()
+        guard let store = try? HabitoStore.makeContainer(appGroupID: environment.appGroupID) else {
+            throw JournalIntentError.storeUnavailable
+        }
+        let context = ModelContext(store.container)
+        let defaults = AppGroup.userDefaults(for: environment.appGroupID)
+        let deviceID = DeviceIdentifier.loadOrCreate(defaults: defaults)
+        let privacyStore = PrivacySettingsStore(defaults: defaults)
+        let today = DayKey.dayKey(for: Date())
+
+        let result = try JournalIntentService.appendJournal(
+            text: text,
+            on: today,
+            isContentPrivacyEnabled: privacyStore.isContentPrivacyEnabled,
+            context: context,
+            deviceID: deviceID
+        )
+        return .result(dialog: IntentDialog(stringLiteral: result.dialogText))
+    }
+}
+
 struct HabitoShortcutsProvider: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -227,6 +265,15 @@ struct HabitoShortcutsProvider: AppShortcutsProvider {
             ],
             shortTitle: "Log Water",
             systemImageName: "drop.fill"
+        )
+        AppShortcut(
+            intent: AppendJournalIntent(),
+            phrases: [
+                "Append to journal in \(.applicationName)",
+                "Add a journal note in \(.applicationName)",
+            ],
+            shortTitle: "Append Journal",
+            systemImageName: "note.text.badge.plus"
         )
     }
 }
