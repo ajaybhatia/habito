@@ -133,8 +133,7 @@ struct RootView: View {
         case .settings:
             SettingsView()
         case .journal:
-            // Unshipped sections are filtered out by AppSection.availableCases.
-            TodayView()
+            JournalView()
         }
     }
 }
