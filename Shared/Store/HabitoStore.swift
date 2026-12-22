@@ -79,6 +79,10 @@ enum HabitoStore {
 
     static func wipeAllUserData(in context: ModelContext, cursorStore: SyncCursorStore) throws {
         do {
+            try context.delete(model: MedicationDose.self)
+            try context.delete(model: Medication.self)
+            try context.delete(model: JournalEntry.self)
+            try context.delete(model: JournalTag.self)
             try context.delete(model: BodyMetric.self)
             try context.delete(model: BodyGoal.self)
             try context.delete(model: Workout.self)
@@ -146,6 +150,10 @@ enum HabitoPerfSeeder {
         calendar: Calendar = DayKey.isoCalendar()
     ) throws {
         if resetExisting {
+            try context.delete(model: MedicationDose.self)
+            try context.delete(model: Medication.self)
+            try context.delete(model: JournalEntry.self)
+            try context.delete(model: JournalTag.self)
             try context.delete(model: BodyMetric.self)
             try context.delete(model: BodyGoal.self)
             try context.delete(model: Workout.self)
