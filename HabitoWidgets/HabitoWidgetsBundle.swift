@@ -276,10 +276,28 @@ struct TodayProgressControl: ControlWidget {
     }
 }
 
+@available(iOS 18.0, *)
+struct LogWaterControl: ControlWidget {
+    static let kind = "com.ajaybhatia.habito.log-water-control"
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: Self.kind) {
+            ControlWidgetButton(action: LogWaterIntent(amountMl: WaterIntentService.defaultAmountMl)) {
+                Label("+250 ml", systemImage: "drop.fill")
+            }
+        }
+        .displayName("Log Water")
+        .description("Quickly add 250 ml to today's water intake.")
+    }
+}
+
 @main
 struct HabitoWidgetsBundle: WidgetBundle {
     var body: some Widget {
         TodayHabitsWidget()
         TodayProgressControl()
+        if #available(iOS 18.0, *) {
+            LogWaterControl()
+        }
     }
 }
