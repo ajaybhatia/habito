@@ -4,6 +4,10 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppearanceStore.self) private var appearanceStore
 
+    @AppStorage("habito.unit.weight") private var weightUnit: WeightUnit = .kg
+    @AppStorage("habito.unit.water") private var waterUnit: WaterUnit = .ml
+    @AppStorage("habito.unit.distance") private var distanceUnit: DistanceUnit = .km
+
     private var appName: String {
         let info = Bundle.main.infoDictionary
         return (info?["CFBundleDisplayName"] as? String)
@@ -30,6 +34,37 @@ struct SettingsView: View {
             RemindersSection()
 
             PrivacySection()
+
+            Section {
+                Picker("Weight", selection: $weightUnit) {
+                    ForEach(WeightUnit.allCases) { unit in
+                        Text(unit.displayName).tag(unit)
+                    }
+                }
+                .frame(minHeight: HabitoMetrics.minTapTarget)
+                .accessibilityIdentifier("settings.units.weight")
+
+                Picker("Water", selection: $waterUnit) {
+                    ForEach(WaterUnit.allCases) { unit in
+                        Text(unit.displayName).tag(unit)
+                    }
+                }
+                .frame(minHeight: HabitoMetrics.minTapTarget)
+                .accessibilityIdentifier("settings.units.water")
+
+                Picker("Distance", selection: $distanceUnit) {
+                    ForEach(DistanceUnit.allCases) { unit in
+                        Text(unit.displayName).tag(unit)
+                    }
+                }
+                .frame(minHeight: HabitoMetrics.minTapTarget)
+                .accessibilityIdentifier("settings.units.distance")
+            } header: {
+                Text("Units")
+                    .accessibilityIdentifier("settings.units.section")
+            } footer: {
+                Text("Values are stored canonically (kg, ml, km) and converted for display.")
+            }
 
             Section("Appearance") {
                 ForEach(AppAppearance.allCases) { option in
@@ -81,6 +116,7 @@ struct SettingsView: View {
             }
         }
         .navigationTitle("Settings")
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("settings.view")
     }
 }
