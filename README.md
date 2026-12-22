@@ -1,6 +1,6 @@
 # Habito
 
-A local-first habit and health tracker for iPhone and iPad, built with SwiftUI and SwiftData. Runs without an account or network connection; optional cloud sync (Increment 2) targets your own Supabase project.
+A local-first habit and health tracker for iPhone and iPad, built with SwiftUI and SwiftData. Runs without an account or network connection; optional cloud sync targets your own Supabase project. All v1 increments (1–6) are shipped.
 
 ## Shipped scope
 
@@ -48,17 +48,18 @@ A local-first habit and health tracker for iPhone and iPad, built with SwiftUI a
 - **Sync & backup**: `body_metrics`, `body_goals`, `workouts`, and `cycle_days` are included in the sync engine and `.habito.json` export/import archive.
 - **Increment 4 follow-up cleanups**: `HabitoPerfSeeder` resets diet and body models, `wipeAllUserData` triggers `OFFCacheStore.shared.removeAll()`, and `ExportArchiveService` normalizes `validated()` payloads.
 
-> **Current integration limitations (honesty note):**
+### Increment 6 — Medications, journal & v1 polish (shipped)
+
+- **Medications & supplements** (**Health → Medications**): medication CRUD (`MedicationService`) with dose amount and unit (`mg`, `mcg`, `g`, `ml`, `tablet`, `capsule`, `drop`, `puff`, `IU`), `Daily` or `Specific Days` schedules, one or more daily dose times, and optional notes (up to 500 chars); **Due**, **Taken**, and **Skipped** dose states with skip reasons (`Forgot`, `Side Effect`, `Ran Out`, `Other`) and 200-char notes; future doses disabled and rejected; 7-day and 30-day overall and per-medication adherence (`MedicationAdherenceEngine`) counting scheduled occurrences up to now (including explicitly logged doses before `createdAt` while excluding unlogged pre-creation or paused occurrences); pause/resume and delete with confirmation (cascading soft deletes to dose logs).
+- **`MED_DOSE` reminders & digest**: local dose reminders on scheduled days with **Taken**, **Skipped**, and **Snooze 1 hour** notification actions (`ReminderActionHandler`), morning/evening digest inclusion (`ReminderPlanBuilder`), and automatic cancellation on pause, completion, or deletion.
+- **Journal tab**: one Markdown entry per local day up to 20,000 characters (`JournalService`); plain-text editor and rendered preview (`JournalMarkdownPreview`) with an `http`/`https`-only link allowlist; reusable case- and diacritic-insensitively unique tags up to 24 characters (`JournalTag`); shared daily mood 1–5 synced directly with **Body Metrics** (`BodyMetric` kind `.mood`); case- and diacritic-insensitive full-text and tag search (`JournalSearchSheet`); calendar day picker (`JournalCalendarSheet`) with entry markers and future-date blocking; and `AppendJournalIntent` Shortcut (`HabitoShortcutsProvider`).
+- **Sync & backup**: `medications`, `medication_doses`, `journal_entries`, and `journal_tags` are included in `SyncEngine` and `.habito.json` export/import (16 collections total), `wipeAllUserData`, and `HabitoPerfSeeder`.
+
+> **Current integration & verification notes:**
 > - `supabase-swift` is **not** yet added to `habito.xcodeproj/project.xcproj`, so `SupabaseAuthClient` is gated behind `#if canImport(Supabase)` and the project currently builds with zero resolved SPM dependencies.
 > - No production `SupabaseSyncTransport` is wired in `AccountSyncCoordinator.syncNow()` yet.
 > - **Intentional Increment 3 usability trade-offs**: `HabitEntityQuery` surfaces habit names in the Shortcuts picker, and App Lock does not gate widget toggles or App Intents mutations so quick check-ins remain usable from Home Screen and Shortcuts.
 > - **Increment 4 known limitations**: iOS simulators have no camera (manual barcode entry is used in UI tests and simulator runs); live Open Food Facts API calls and hardware camera scanning require manual on-device testing; upstream `@ifct2017/compositions@2.0.9` carries a known quirk for `N001` (*Chicken, poultry, leg, skinless*: `383.6 kcal/100g` vs `~192` Atwater estimate), which is intentionally left unedited per [ADR-0007](docs/adr/0007-ifct-seed-ingest.md).
-
-## Roadmap
-
-Later increments build on the same local SwiftData store and shared service layer:
-
-- **Increment 6 — Medications, journal & polish (planned)**: medication schedules and adherence, Markdown journal with tags and search, final v1 docs and polish.
 
 ## Requirements
 
@@ -73,13 +74,13 @@ Later increments build on the same local SwiftData store and shared service laye
 
 | Path | Purpose |
 |---|---|
-| `Shared/` | Platform-light domain layer compiled into `habito`, hostless `HabitoCoreTests`, and `HabitoWidgets`. Contains `Support/`, `Models/`, `Schedule/`, `Store/`, `Stats/`, `Auth/`, `Sync/`, `ExportImport/`, `Reminders/`, `Security/`, `Widgets/`, `Intents/`, `Food/`, `OpenFoodFacts/`, `Body/`, `Workouts/`, `Cycle/`. |
+| `Shared/` | Platform-light domain layer compiled into `habito`, hostless `HabitoCoreTests`, and `HabitoWidgets`. Contains `Support/`, `Models/`, `Schedule/`, `Store/`, `Stats/`, `Auth/`, `Sync/`, `ExportImport/`, `Reminders/`, `Security/`, `Widgets/`, `Intents/`, `Food/`, `OpenFoodFacts/`, `Body/`, `Workouts/`, `Cycle/`, `Medications/`, `Journal/`. |
 | `HabitoWidgets/` | WidgetKit extension target (`HabitoWidgets.appex`, `$(HABITO_BUNDLE_ID).widgets`) providing Home/Lock Screen widgets, `ToggleBinaryHabitWidgetIntent`, `TodayProgressControl`, and `LogWaterControl`. |
-| `habito/` | SwiftUI app target: `App/` shell (including `RemindersCoordinator.swift`), `DesignSystem/` tokens and shared views, `Features/` (`Today`, `Habits`, `History`, `Insights`, `Health`, `Diet`, `Body`, `Workouts`, `Cycle`, `Auth`, `Privacy`, `Settings`), and `Resources/ifct/` bundled seed JSON. |
+| `habito/` | SwiftUI app target: `App/` shell (including `RemindersCoordinator.swift`), `DesignSystem/` tokens and shared views, `Features/` (`Today`, `Habits`, `History`, `Insights`, `Health`, `Diet`, `Body`, `Workouts`, `Cycle`, `Medications`, `Journal`, `Auth`, `Privacy`, `Settings`), and `Resources/ifct/` bundled seed JSON. |
 | `supabase/` | Local Supabase config (`config.toml`), SQL migrations (`migrations/0001_records.sql`), pgTAP tests (`tests/0001_records_rls_lww_test.sql`), and `functions/delete-account/index.ts`. |
 | `Config/` | `Shared.xcconfig` defaults and `Local.xcconfig.example` template. `Local.xcconfig` is gitignored. |
-| `HabitoCoreTests/` | Hostless unit test suite using Swift Testing (`import Testing`, `@Test`, `#expect`), including `Auth/`, `Sync/`, `ExportImport/`, `Reminders/`, `Security/`, `Intents/`, `Food/`, `OpenFoodFacts/`, and `Body/`. |
-| `HabitoUITests/` | XCUITest end-to-end suite targeting `habito`, including `AuthSync/`, `Journeys/Inc2JourneysTests.swift`, `Journeys/Inc3JourneysTests.swift`, `Journeys/Inc4JourneysTests.swift`, and `Journeys/Inc5JourneysTests.swift`. |
+| `HabitoCoreTests/` | Hostless unit test suite using Swift Testing (`import Testing`, `@Test`, `#expect`), covering `Auth/`, `Body/`, `Domain/`, `ExportImport/`, `Food/`, `Inc6/`, `Intents/`, `OpenFoodFacts/`, `Reminders/`, `Security/`, `Stats/`, `Support/`, `Sync/`. |
+| `HabitoUITests/` | XCUITest end-to-end suite targeting `habito`, including `AuthSync/`, `Habits/`, `History/`, `Insights/`, `Shell/`, `Today/`, and `Journeys/` (`Inc2JourneysTests.swift` through `Inc6JourneysTests.swift`). |
 | `scripts/` | Local verification script (`verify.sh`, supporting `--ui` and `--supabase`) and dev-time IFCT ingest script (`ingest-ifct.mjs`, `ingest-ifct.lock.json`). |
 | `docs/` | [ARCHITECTURE.md](docs/ARCHITECTURE.md), [PRD.md](docs/PRD.md), and ADRs in [docs/adr/](docs/adr/). |
 
@@ -133,6 +134,18 @@ Key tracked files:
 - `supabase/migrations/0001_records.sql`: creates `public.records`, `public.records_seq`, `records_pull_idx`, `public.records_apply_lww()` (`set search_path = ''`, `collate "C"` tiebreak), RLS policies for `authenticated`, and explicit least-privilege grants (`revoke all` + `grant select, insert, update` / `grant usage`).
 - `supabase/functions/delete-account/index.ts`: Deno Edge Function (`verify_jwt = true`) that resolves the caller from the verified JWT and deletes the auth user via `SUPABASE_SERVICE_ROLE_KEY` (cascading to `public.records`).
 - `supabase/tests/0001_records_rls_lww_test.sql`: pgTAP tests covering RLS and LWW behavior.
+
+### Setting up your own Supabase project
+
+1. Create a new project in the Supabase Dashboard (or start locally with `npx supabase start`).
+2. Apply the migration: link your project with `npx supabase link --project-ref <project-ref>` and run `npx supabase db push`, or paste `supabase/migrations/0001_records.sql` into the Supabase **SQL Editor**.
+3. Deploy the account-deletion Edge Function:
+   ```bash
+   npx supabase functions deploy delete-account
+   ```
+   (Verify `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` are available in the function runtime environment.)
+4. In **Authentication → URL Configuration**, add redirect URLs `habito://auth/confirm` and `habito://auth/reset` (matching `supabase/config.toml`), and keep **Confirm email** enabled if you want email verification on sign-up.
+5. Copy your project host (without `https://`) and anon key into `Config/Local.xcconfig`. *(Note: `supabase-swift` must also be linked in `habito.xcodeproj` before live cloud auth/sync runs.)*
 
 Run the local database reset and pgTAP suite via:
 
@@ -219,9 +232,25 @@ xcodebuild build -project habito.xcodeproj -scheme habito \
 - **Physical device signing & file protection**: not part of the automated loop; verified manually.
 - **Hosted CI**: intentionally absent (no GitHub Actions or other CI workflows).
 
-## Privacy & network disclosure
+## Troubleshooting
 
-In guest mode, no habit or health data leaves your device. Optional food search and barcode lookup (Increment 4) send **only** your search terms or scanned barcodes to `https://world.openfoodfacts.org`. Camera permission (`NSCameraUsageDescription`) is requested only when you tap **Scan**.
+- **Signing or App Group capability failure on a free Apple ID**: the default `com.ajaybhatia.habito` bundle identifier and `group.com.ajaybhatia.habito` App Group may already be claimed. Set unique values for `HABITO_BUNDLE_ID` and `HABITO_APP_GROUP_ID` in `Config/Local.xcconfig` (the widget extension automatically uses `$(HABITO_BUNDLE_ID).widgets`).
+- **"Untrusted Developer" or expired build after 7 days**: on physical devices with a free Personal Team, trust your certificate under **Settings → General → VPN & Device Management**, and rebuild from Xcode every 7 days when the provisioning profile expires.
+- **Account shows Local-Only Mode after editing `Config/Local.xcconfig`**: ensure both `HABITO_SUPABASE_HOST` and `HABITO_SUPABASE_ANON_KEY` are non-empty, and omit `https://` from `HABITO_SUPABASE_HOST` because `.xcconfig` treats `//` as a comment. Note also that live cloud auth/sync requires adding `supabase-swift` to `habito.xcodeproj` and wiring `SupabaseSyncTransport` (currently `#if canImport(Supabase)` gated).
+- **Camera unavailable for barcode scanning**: iOS simulators have no camera hardware; use **Enter barcode manually** inside `BarcodeScannerSheet` (or test camera scanning on a physical device).
+- **No iOS 18 simulator runtime installed**: Xcode 27 builds the app with an `IPHONEOS_DEPLOYMENT_TARGET = 18.0` floor and guards iOS 26+ Liquid Glass APIs with `#available(iOS 26.0, *)`; verify on an iOS 26.5 or 27.3 simulator or an iOS 18+ physical device.
+- **`./scripts/verify.sh --supabase` fails immediately**: confirm Docker is installed and running and `npx` (Node.js) is on your `PATH`.
+
+## Security & privacy summary
+
+- **Local data protection**: the SwiftData store lives in the App Group container protected with `FileProtectionType.completeUntilFirstUserAuthentication` (`HabitoStore.storeFileProtection`).
+- **Cloud RLS**: optional Supabase storage uses a single `public.records` table with Row Level Security (`user_id = (select auth.uid())` for `authenticated` only, no anonymous access, no client delete policy), a last-write-wins trigger, and a JWT-verified `delete-account` Edge Function.
+- **Keychain-only tokens**: auth session tokens (`KeychainSessionStore` with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`) and install `DeviceIdentifier` live in iOS Keychain; no tokens or sensitive habit, medication, cycle, or journal content are logged.
+- **No analytics or HealthKit**: the app includes zero analytics, ad, or tracking SDKs and never imports or requests HealthKit.
+- **Just-in-time camera & allowlisted network**: in guest mode, zero data leaves your device. Online food search and barcode lookup send **only** search queries or scanned barcodes to `https://world.openfoodfacts.org` (`URLSession` ephemeral session, 2 MB response cap, strict host/HTTPS redirect allowlist). Camera permission (`NSCameraUsageDescription`) is requested only when you tap **Scan**.
+- **Plaintext backup warning**: `.habito.json` exports are unencrypted plaintext JSON created only on explicit user action after an in-app plaintext warning.
+- **Markdown link allowlist**: `JournalMarkdownPreview` strips any link whose scheme is not `http` or `https` (or that lacks a non-empty host) and enforces the same allowlist in `openURL`.
+- **On-device privacy controls**: optional biometric/passcode App Lock (`NSFaceIDUsageDescription`), app-switcher cover, `.privacySensitive()` modifiers on sensitive inputs and previews, and Content Privacy redaction for notifications, widgets, and Shortcuts dialogs.
 
 ## Data attributions
 
