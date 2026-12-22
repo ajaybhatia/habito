@@ -318,6 +318,73 @@ struct Inc6DomainTests {
         #expect(pausedSummary.rate == 0.5)
     }
 
+    @Test("Adherence includes explicitly logged doses before createdAt while excluding unlogged ones")
+    func adherenceIncludesLoggedDosesBeforeCreatedAt() throws {
+        let createdAt = Self.makeDate(year: 2026, month: 6, day: 15, hour: 12, minute: 7)
+        let now = Self.makeDate(year: 2026, month: 6, day: 15, hour: 15, minute: 0)
+        let today = DayKey(year: 2026, month: 6, day: 15)
+
+        let med = MedicationSnapshot(
+            id: UUID(),
+            name: "Omega-3",
+            doseAmount: 1_000,
+            doseUnit: .mg,
+            schedule: .daily,
+            weekdays: [],
+            timeMinutes: [5, 480, 600], // 00:05, 08:00, 10:00 — all before createdAt (12:07)
+            notes: nil,
+            isActive: true,
+            pausedAt: nil,
+            createdAt: createdAt,
+            updatedAt: createdAt,
+            deletedAt: nil,
+            isDirty: false,
+            modifiedByDeviceID: "dev-1"
+        )
+
+        // 00:05 taken, 08:00 skipped, 10:00 unlogged (must stay excluded)
+        let doses: [MedicationDoseSnapshot] = [
+            MedicationDoseSnapshot(
+                id: UUID(),
+                medicationID: med.id,
+                dayKey: today,
+                timeMinutes: 5,
+                state: .taken,
+                reason: nil,
+                note: nil,
+                updatedAt: now,
+                deletedAt: nil,
+                isDirty: false,
+                modifiedByDeviceID: "dev-1"
+            ),
+            MedicationDoseSnapshot(
+                id: UUID(),
+                medicationID: med.id,
+                dayKey: today,
+                timeMinutes: 480,
+                state: .skipped,
+                reason: .forgot,
+                note: nil,
+                updatedAt: now,
+                deletedAt: nil,
+                isDirty: false,
+                modifiedByDeviceID: "dev-1"
+            ),
+        ]
+
+        let summary = MedicationAdherenceEngine.adherence(
+            for: med,
+            doses: doses,
+            days: 7,
+            endingAt: now,
+            calendar: Self.utcCalendar
+        )
+        #expect(summary.due == 2)
+        #expect(summary.taken == 1)
+        #expect(summary.skipped == 1)
+        #expect(summary.rate == 0.5)
+    }
+
     // MARK: - Journal, Tags, Mood & Search
 
     @Test("Journal save, shared mood round-trip with BodyService, and delete-when-empty")
