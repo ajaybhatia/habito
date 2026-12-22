@@ -126,11 +126,13 @@ struct RootView: View {
         switch section {
         case .today:
             TodayView()
+        case .health:
+            HealthView()
         case .insights:
             InsightsView()
         case .settings:
             SettingsView()
-        case .health, .journal:
+        case .journal:
             // Unshipped sections are filtered out by AppSection.availableCases.
             TodayView()
         }

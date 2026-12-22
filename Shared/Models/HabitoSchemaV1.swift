@@ -11,7 +11,7 @@ enum HabitoSchemaV1: VersionedSchema {
             RoutineStep.self,
             HabitCheckIn.self,
             RoutineStepCheckIn.self,
-        ]
+        ] + DietSchema.models
     }
 
     @Model

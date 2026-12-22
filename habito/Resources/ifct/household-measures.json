@@ -1,0 +1,556 @@
+{
+  "meta": {
+    "source": "Curated common Indian household measures mapped to IFCT 2017 food codes",
+    "note": "Gram weights are approximate standard Indian household equivalents; users can always edit grams directly."
+  },
+  "measures": {
+    "A003": [
+      {
+        "name": "1 katori (raw)",
+        "grams": 45,
+        "sourceNote": "Standard 150 ml katori uncooked bajra"
+      }
+    ],
+    "A004": [
+      {
+        "name": "1 katori (raw)",
+        "grams": 45,
+        "sourceNote": "Standard 150 ml katori uncooked barley"
+      }
+    ],
+    "A005": [
+      {
+        "name": "1 roti (jowar)",
+        "grams": 40,
+        "sourceNote": "Dry jowar flour in 1 medium bhakri"
+      }
+    ],
+    "A006": [
+      {
+        "name": "1 katori (raw)",
+        "grams": 45,
+        "sourceNote": "Uncooked dry maize kernels"
+      }
+    ],
+    "A009": [
+      {
+        "name": "1 katori (raw)",
+        "grams": 45,
+        "sourceNote": "Standard 150 ml katori dry quinoa"
+      }
+    ],
+    "A010": [
+      {
+        "name": "1 roti (ragi)",
+        "grams": 35,
+        "sourceNote": "Dry ragi flour in 1 medium roti"
+      }
+    ],
+    "A011": [
+      {
+        "name": "1 katori (poha)",
+        "grams": 30,
+        "sourceNote": "Level katori dry flattened rice"
+      }
+    ],
+    "A012": [
+      {
+        "name": "1 katori (murmura)",
+        "grams": 15,
+        "sourceNote": "Level katori puffed rice"
+      }
+    ],
+    "A013": [
+      {
+        "name": "1 katori (raw)",
+        "grams": 50,
+        "sourceNote": "Uncooked brown rice portion"
+      }
+    ],
+    "A014": [
+      {
+        "name": "1 katori (raw)",
+        "grams": 50,
+        "sourceNote": "Uncooked parboiled rice portion"
+      }
+    ],
+    "A015": [
+      {
+        "name": "1 katori (raw)",
+        "grams": 50,
+        "sourceNote": "Uncooked raw milled rice (~150 g cooked)"
+      },
+      {
+        "name": "1 tbsp (raw)",
+        "grams": 12,
+        "sourceNote": "Level tablespoon raw rice"
+      }
+    ],
+    "A018": [
+      {
+        "name": "1 tbsp (maida)",
+        "grams": 10,
+        "sourceNote": "Level tablespoon refined wheat flour"
+      }
+    ],
+    "A019": [
+      {
+        "name": "1 roti (phulka)",
+        "grams": 30,
+        "sourceNote": "Dry atta in 1 medium chapati/phulka"
+      },
+      {
+        "name": "1 paratha (plain)",
+        "grams": 45,
+        "sourceNote": "Dry atta in 1 medium plain paratha"
+      }
+    ],
+    "A022": [
+      {
+        "name": "1 tbsp (suji/rava)",
+        "grams": 12,
+        "sourceNote": "Level tablespoon dry semolina"
+      },
+      {
+        "name": "1 katori (raw)",
+        "grams": 50,
+        "sourceNote": "Dry suji for 1 bowl upma"
+      }
+    ],
+    "A023": [
+      {
+        "name": "1 katori (raw)",
+        "grams": 40,
+        "sourceNote": "Dry wheat vermicelli (seviyan)"
+      }
+    ],
+    "B001": [
+      {
+        "name": "1 katori (raw)",
+        "grams": 40,
+        "sourceNote": "Dry chana dal (~150 g cooked)"
+      }
+    ],
+    "B002": [
+      {
+        "name": "1 katori (raw)",
+        "grams": 40,
+        "sourceNote": "Dry whole Bengal gram (kala chana)"
+      }
+    ],
+    "B003": [
+      {
+        "name": "1 katori (raw)",
+        "grams": 40,
+        "sourceNote": "Dry split urad dal"
+      }
+    ],
+    "B004": [
+      {
+        "name": "1 katori (raw)",
+        "grams": 40,
+        "sourceNote": "Dry whole black urad"
+      }
+    ],
+    "B006": [
+      {
+        "name": "1 katori (raw)",
+        "grams": 40,
+        "sourceNote": "Dry white cowpea (lobia)"
+      }
+    ],
+    "B010": [
+      {
+        "name": "1 katori (raw)",
+        "grams": 35,
+        "sourceNote": "Dry yellow moong dal (~150 g cooked)"
+      }
+    ],
+    "B011": [
+      {
+        "name": "1 katori (raw)",
+        "grams": 35,
+        "sourceNote": "Dry whole green moong"
+      }
+    ],
+    "B013": [
+      {
+        "name": "1 katori (raw)",
+        "grams": 35,
+        "sourceNote": "Dry split masoor dal"
+      }
+    ],
+    "B014": [
+      {
+        "name": "1 katori (raw)",
+        "grams": 35,
+        "sourceNote": "Dry whole brown masoor"
+      }
+    ],
+    "B017": [
+      {
+        "name": "1 katori (raw)",
+        "grams": 40,
+        "sourceNote": "Dry peas (matar)"
+      }
+    ],
+    "B020": [
+      {
+        "name": "1 katori (raw)",
+        "grams": 40,
+        "sourceNote": "Dry red rajmah (~150 g cooked)"
+      }
+    ],
+    "B021": [
+      {
+        "name": "1 katori (raw)",
+        "grams": 35,
+        "sourceNote": "Dry toor/arhar dal (~150 g cooked)"
+      },
+      {
+        "name": "1 tbsp (raw)",
+        "grams": 12,
+        "sourceNote": "Level tablespoon dry toor dal"
+      }
+    ],
+    "B024": [
+      {
+        "name": "1 katori (raw)",
+        "grams": 40,
+        "sourceNote": "Dry brown soyabean"
+      }
+    ],
+    "C015": [
+      {
+        "name": "1 katori (chopped)",
+        "grams": 70,
+        "sourceNote": "Finely shredded raw cabbage"
+      }
+    ],
+    "C033": [
+      {
+        "name": "1 katori (chopped)",
+        "grams": 40,
+        "sourceNote": "Packed chopped raw spinach (palak)"
+      }
+    ],
+    "D033": [
+      {
+        "name": "1 medium",
+        "grams": 90,
+        "sourceNote": "1 medium green capsicum"
+      }
+    ],
+    "D036": [
+      {
+        "name": "1 katori (florets)",
+        "grams": 80,
+        "sourceNote": "Chopped cauliflower florets (gobi)"
+      }
+    ],
+    "D043": [
+      {
+        "name": "1 medium",
+        "grams": 150,
+        "sourceNote": "1 medium peeled green cucumber"
+      }
+    ],
+    "D056": [
+      {
+        "name": "1 katori (chopped)",
+        "grams": 80,
+        "sourceNote": "Sliced okra/bhindi (~8–10 pods)"
+      }
+    ],
+    "D061": [
+      {
+        "name": "1 katori",
+        "grams": 80,
+        "sourceNote": "Shelled fresh green peas"
+      }
+    ],
+    "D075": [
+      {
+        "name": "1 medium",
+        "grams": 85,
+        "sourceNote": "1 medium ripe hybrid tomato"
+      }
+    ],
+    "D076": [
+      {
+        "name": "1 medium",
+        "grams": 70,
+        "sourceNote": "1 medium ripe local tomato"
+      }
+    ],
+    "E001": [
+      {
+        "name": "1 medium",
+        "grams": 150,
+        "sourceNote": "1 medium edible apple"
+      }
+    ],
+    "E003": [
+      {
+        "name": "1 small",
+        "grams": 100,
+        "sourceNote": "1 small edible apple"
+      }
+    ],
+    "E010": [
+      {
+        "name": "1 medium",
+        "grams": 100,
+        "sourceNote": "1 peeled ripe poovam banana"
+      }
+    ],
+    "E012": [
+      {
+        "name": "1 medium",
+        "grams": 115,
+        "sourceNote": "1 peeled ripe robusta banana"
+      }
+    ],
+    "E026": [
+      {
+        "name": "1 katori",
+        "grams": 100,
+        "sourceNote": "1 small bowl green seedless grapes"
+      }
+    ],
+    "E028": [
+      {
+        "name": "1 medium",
+        "grams": 120,
+        "sourceNote": "1 medium white-flesh guava (amrood)"
+      }
+    ],
+    "E036": [
+      {
+        "name": "1 medium",
+        "grams": 200,
+        "sourceNote": "Edible pulp of 1 ripe banganapalli mango"
+      }
+    ],
+    "E039": [
+      {
+        "name": "1 medium",
+        "grams": 150,
+        "sourceNote": "Edible pulp of 1 ripe kesar mango"
+      }
+    ],
+    "E047": [
+      {
+        "name": "1 medium",
+        "grams": 130,
+        "sourceNote": "Peeled segments of 1 medium orange"
+      }
+    ],
+    "E049": [
+      {
+        "name": "1 bowl (cubed)",
+        "grams": 140,
+        "sourceNote": "Diced ripe papaya"
+      }
+    ],
+    "E055": [
+      {
+        "name": "1 katori (seeds)",
+        "grams": 100,
+        "sourceNote": "Pomegranate arils (~1 small fruit)"
+      }
+    ],
+    "E065": [
+      {
+        "name": "1 bowl (cubed)",
+        "grams": 150,
+        "sourceNote": "Diced watermelon"
+      }
+    ],
+    "F002": [
+      {
+        "name": "1 medium",
+        "grams": 70,
+        "sourceNote": "1 peeled medium orange carrot"
+      }
+    ],
+    "F006": [
+      {
+        "name": "1 medium",
+        "grams": 120,
+        "sourceNote": "1 peeled medium potato"
+      }
+    ],
+    "F007": [
+      {
+        "name": "1 small",
+        "grams": 60,
+        "sourceNote": "1 peeled small potato"
+      }
+    ],
+    "G009": [
+      {
+        "name": "1 tbsp (chopped)",
+        "grams": 5,
+        "sourceNote": "Chopped fresh coriander leaves"
+      }
+    ],
+    "G011": [
+      {
+        "name": "1 clove",
+        "grams": 4,
+        "sourceNote": "1 peeled large garlic clove"
+      }
+    ],
+    "G014": [
+      {
+        "name": "1 tsp (grated)",
+        "grams": 5,
+        "sourceNote": "Grated fresh ginger"
+      }
+    ],
+    "G017": [
+      {
+        "name": "1 medium",
+        "grams": 90,
+        "sourceNote": "1 peeled medium onion"
+      }
+    ],
+    "H001": [
+      {
+        "name": "10 pieces",
+        "grams": 12,
+        "sourceNote": "10 whole almonds (~1.2 g each)"
+      }
+    ],
+    "H005": [
+      {
+        "name": "10 pieces",
+        "grams": 15,
+        "sourceNote": "10 whole cashew nuts (~1.5 g each)"
+      }
+    ],
+    "H007": [
+      {
+        "name": "1 tbsp (grated)",
+        "grams": 10,
+        "sourceNote": "Grated fresh coconut"
+      }
+    ],
+    "H012": [
+      {
+        "name": "1 tbsp",
+        "grams": 10,
+        "sourceNote": "Level tablespoon peanuts"
+      }
+    ],
+    "H018": [
+      {
+        "name": "10 pieces",
+        "grams": 8,
+        "sourceNote": "10 shelled pistachio kernels"
+      }
+    ],
+    "H021": [
+      {
+        "name": "2 halves",
+        "grams": 8,
+        "sourceNote": "2 walnut halves (~1 whole walnut)"
+      }
+    ],
+    "I001": [
+      {
+        "name": "1 tbsp",
+        "grams": 15,
+        "sourceNote": "Crushed cane jaggery (gur)"
+      }
+    ],
+    "I002": [
+      {
+        "name": "1 glass",
+        "grams": 250,
+        "sourceNote": "Standard 250 ml glass sugarcane juice"
+      }
+    ],
+    "L001": [
+      {
+        "name": "1 glass",
+        "grams": 250,
+        "sourceNote": "Standard 250 ml glass buffalo milk"
+      }
+    ],
+    "L002": [
+      {
+        "name": "1 glass",
+        "grams": 250,
+        "sourceNote": "Standard 250 ml glass cow milk"
+      },
+      {
+        "name": "1 cup",
+        "grams": 200,
+        "sourceNote": "Standard 200 ml teacup cow milk"
+      }
+    ],
+    "L003": [
+      {
+        "name": "1 katori (cubed)",
+        "grams": 100,
+        "sourceNote": "Cubed paneer serving"
+      },
+      {
+        "name": "1 slice/piece",
+        "grams": 30,
+        "sourceNote": "1 small paneer cube/slice"
+      }
+    ],
+    "L004": [
+      {
+        "name": "1 tbsp",
+        "grams": 15,
+        "sourceNote": "Level tablespoon khoa/mawa"
+      }
+    ],
+    "M001": [
+      {
+        "name": "1 piece (whole)",
+        "grams": 50,
+        "sourceNote": "1 medium raw hen egg (edible)"
+      }
+    ],
+    "M002": [
+      {
+        "name": "1 piece (white)",
+        "grams": 33,
+        "sourceNote": "White of 1 medium hen egg"
+      }
+    ],
+    "M004": [
+      {
+        "name": "1 piece (boiled)",
+        "grams": 50,
+        "sourceNote": "1 medium boiled hen egg (edible)"
+      }
+    ],
+    "M007": [
+      {
+        "name": "1 omelette (1 egg)",
+        "grams": 55,
+        "sourceNote": "Single-egg plain omelette"
+      }
+    ],
+    "N003": [
+      {
+        "name": "1 piece (fillet)",
+        "grams": 120,
+        "sourceNote": "Skinless chicken breast portion"
+      }
+    ],
+    "S006": [
+      {
+        "name": "1 piece (steak)",
+        "grams": 100,
+        "sourceNote": "Standard edible rohu fish steak"
+      }
+    ]
+  }
+}

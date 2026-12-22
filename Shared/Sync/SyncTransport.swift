@@ -145,6 +145,12 @@ nonisolated struct SyncRecordDTO: Codable, Equatable, Sendable {
             return .habitCheckIn(try decoder.decode(HabitCheckInPayload.self, from: raw))
         case .routineStepCheckIns:
             return .routineStepCheckIn(try decoder.decode(RoutineStepCheckInPayload.self, from: raw))
+        case .customFoods:
+            return .customFood(try decoder.decode(CustomFoodPayload.self, from: raw))
+        case .foodEntries:
+            return .foodEntry(try decoder.decode(FoodEntryPayload.self, from: raw))
+        case .foodGoals:
+            return .foodGoal(try decoder.decode(FoodGoalPayload.self, from: raw))
         }
     }
 

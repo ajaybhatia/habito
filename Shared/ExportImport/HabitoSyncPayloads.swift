@@ -8,6 +8,9 @@ nonisolated enum SyncCollection: String, CaseIterable, Codable, Sendable {
     case routineSteps = "routine_steps"
     case habitCheckIns = "habit_check_ins"
     case routineStepCheckIns = "routine_step_check_ins"
+    case customFoods = "custom_foods"
+    case foodEntries = "food_entries"
+    case foodGoals = "food_goals"
 }
 
 /// Shared ISO-8601 date codec with fractional-seconds support.
@@ -170,6 +173,192 @@ nonisolated struct RoutineStepCheckInPayload: Codable, Equatable, Sendable {
     }
 }
 
+nonisolated struct CustomFoodPayload: Codable, Equatable, Sendable {
+    let name: String
+    let brand: String?
+    let servingName: String
+    let servingGrams: Double
+    let kcal: Double
+    let protein: Double
+    let carbs: Double
+    let fat: Double
+
+    init(
+        name: String,
+        brand: String? = nil,
+        servingName: String,
+        servingGrams: Double,
+        kcal: Double,
+        protein: Double,
+        carbs: Double,
+        fat: Double
+    ) {
+        self.name = name
+        self.brand = brand
+        self.servingName = servingName
+        self.servingGrams = servingGrams
+        self.kcal = kcal
+        self.protein = protein
+        self.carbs = carbs
+        self.fat = fat
+    }
+}
+
+nonisolated struct FoodEntryPayload: Codable, Equatable, Sendable {
+    let dayKey: String
+    let mealRaw: String
+    let name: String
+    let sourceRaw: String
+    let sourceRef: String?
+    let grams: Double
+    let quantityText: String
+    let kcal: Double
+    let protein: Double
+    let carbs: Double
+    let fat: Double
+    let loggedAt: Date
+
+    init(
+        dayKey: String,
+        mealRaw: String,
+        name: String,
+        sourceRaw: String,
+        sourceRef: String? = nil,
+        grams: Double,
+        quantityText: String,
+        kcal: Double,
+        protein: Double,
+        carbs: Double,
+        fat: Double,
+        loggedAt: Date
+    ) {
+        self.dayKey = dayKey
+        self.mealRaw = mealRaw
+        self.name = name
+        self.sourceRaw = sourceRaw
+        self.sourceRef = sourceRef
+        self.grams = grams
+        self.quantityText = quantityText
+        self.kcal = kcal
+        self.protein = protein
+        self.carbs = carbs
+        self.fat = fat
+        self.loggedAt = loggedAt
+    }
+}
+
+nonisolated struct FoodGoalPayload: Codable, Equatable, Sendable {
+    let kcal: Double?
+    let protein: Double?
+    let carbs: Double?
+    let fat: Double?
+
+    init(kcal: Double? = nil, protein: Double? = nil, carbs: Double? = nil, fat: Double? = nil) {
+        self.kcal = kcal
+        self.protein = protein
+        self.carbs = carbs
+        self.fat = fat
+    }
+}
+
+/// Diet payload errors surfaced when a payload names an unknown enum case.
+nonisolated enum DietPayloadError: Error, Equatable, Sendable, LocalizedError {
+    case invalidDayKey
+    case invalidMealType
+    case invalidFoodSource
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidDayKey:
+            "Date is not valid."
+        case .invalidMealType:
+            "Meal must be breakfast, lunch, dinner, or snacks."
+        case .invalidFoodSource:
+            "Food source must be IFCT, Open Food Facts, or custom."
+        }
+    }
+}
+
+// MARK: - Diet Payload Validation
+
+nonisolated extension CustomFoodPayload {
+    /// Validates and normalizes with `DietValidator`, matching what local writes store.
+    func validated() throws -> CustomFoodPayload {
+        let draft = try DietValidator.validateCustomFood(
+            CustomFoodDraft(
+                name: name,
+                brand: brand,
+                servingName: servingName,
+                servingGrams: servingGrams,
+                kcal: kcal,
+                protein: protein,
+                carbs: carbs,
+                fat: fat
+            )
+        )
+        return CustomFoodPayload(
+            name: draft.name,
+            brand: draft.brand,
+            servingName: draft.servingName,
+            servingGrams: draft.servingGrams,
+            kcal: draft.kcal,
+            protein: draft.protein,
+            carbs: draft.carbs,
+            fat: draft.fat
+        )
+    }
+}
+
+nonisolated extension FoodEntryPayload {
+    /// Validates and normalizes with `DietValidator`, matching what local writes store.
+    func validated() throws -> FoodEntryPayload {
+        guard DayKey(rawValue: dayKey) != nil else {
+            throw DietPayloadError.invalidDayKey
+        }
+        guard let meal = MealType(rawValue: mealRaw) else {
+            throw DietPayloadError.invalidMealType
+        }
+        guard let source = FoodSource(rawValue: sourceRaw) else {
+            throw DietPayloadError.invalidFoodSource
+        }
+        let draft = try DietValidator.validateFoodEntry(
+            FoodEntryDraft(
+                meal: meal,
+                name: name,
+                source: source,
+                sourceRef: sourceRef,
+                grams: grams,
+                quantityText: quantityText,
+                nutrition: NutritionTotals(kcal: kcal, protein: protein, carbs: carbs, fat: fat)
+            )
+        )
+        return FoodEntryPayload(
+            dayKey: dayKey,
+            mealRaw: draft.meal.rawValue,
+            name: draft.name,
+            sourceRaw: draft.source.rawValue,
+            sourceRef: draft.sourceRef,
+            grams: draft.grams,
+            quantityText: draft.quantityText,
+            kcal: draft.nutrition.kcal,
+            protein: draft.nutrition.protein,
+            carbs: draft.nutrition.carbs,
+            fat: draft.nutrition.fat,
+            loggedAt: loggedAt
+        )
+    }
+}
+
+nonisolated extension FoodGoalPayload {
+    /// Validates with `DietValidator`.
+    func validated() throws -> FoodGoalPayload {
+        let draft = try DietValidator.validateGoal(
+            FoodGoalDraft(kcal: kcal, protein: protein, carbs: carbs, fat: fat)
+        )
+        return FoodGoalPayload(kcal: draft.kcal, protein: draft.protein, carbs: draft.carbs, fat: draft.fat)
+    }
+}
+
 // MARK: - Unified Payload & Envelope
 
 nonisolated enum SyncRecordPayload: Equatable, Sendable {
@@ -178,6 +367,9 @@ nonisolated enum SyncRecordPayload: Equatable, Sendable {
     case routineStep(RoutineStepPayload)
     case habitCheckIn(HabitCheckInPayload)
     case routineStepCheckIn(RoutineStepCheckInPayload)
+    case customFood(CustomFoodPayload)
+    case foodEntry(FoodEntryPayload)
+    case foodGoal(FoodGoalPayload)
 
     var collection: SyncCollection {
         switch self {
@@ -186,6 +378,9 @@ nonisolated enum SyncRecordPayload: Equatable, Sendable {
         case .routineStep: .routineSteps
         case .habitCheckIn: .habitCheckIns
         case .routineStepCheckIn: .routineStepCheckIns
+        case .customFood: .customFoods
+        case .foodEntry: .foodEntries
+        case .foodGoal: .foodGoals
         }
     }
 
@@ -196,6 +391,9 @@ nonisolated enum SyncRecordPayload: Equatable, Sendable {
         case .routineStep(let payload): try payload.encode(to: encoder)
         case .habitCheckIn(let payload): try payload.encode(to: encoder)
         case .routineStepCheckIn(let payload): try payload.encode(to: encoder)
+        case .customFood(let payload): try payload.encode(to: encoder)
+        case .foodEntry(let payload): try payload.encode(to: encoder)
+        case .foodGoal(let payload): try payload.encode(to: encoder)
         }
     }
 
@@ -211,6 +409,26 @@ nonisolated enum SyncRecordPayload: Equatable, Sendable {
             .habitCheckIn(try HabitCheckInPayload(from: decoder))
         case .routineStepCheckIns:
             .routineStepCheckIn(try RoutineStepCheckInPayload(from: decoder))
+        case .customFoods:
+            .customFood(try CustomFoodPayload(from: decoder))
+        case .foodEntries:
+            .foodEntry(try FoodEntryPayload(from: decoder))
+        case .foodGoals:
+            .foodGoal(try FoodGoalPayload(from: decoder))
+        }
+    }
+
+    /// Validates diet payloads with `DietValidator` before they are applied to the local store.
+    func validatedForApply() throws -> SyncRecordPayload {
+        switch self {
+        case .habitGroup, .habit, .routineStep, .habitCheckIn, .routineStepCheckIn:
+            return self
+        case .customFood(let payload):
+            return .customFood(try payload.validated())
+        case .foodEntry(let payload):
+            return .foodEntry(try payload.validated())
+        case .foodGoal(let payload):
+            return .foodGoal(try payload.validated())
         }
     }
 }
@@ -557,6 +775,186 @@ nonisolated extension RoutineStepCheckInPayload {
     }
 }
 
+nonisolated extension CustomFoodPayload {
+    init(model: CustomFood) {
+        self.init(
+            name: model.name,
+            brand: model.brand,
+            servingName: model.servingName,
+            servingGrams: model.servingGrams,
+            kcal: model.kcal,
+            protein: model.protein,
+            carbs: model.carbs,
+            fat: model.fat
+        )
+    }
+
+    func toModel(
+        id: UUID,
+        updatedAt: Date,
+        deletedAt: Date? = nil,
+        isDirty: Bool,
+        modifiedByDeviceID: String
+    ) -> CustomFood {
+        CustomFood(
+            id: id,
+            name: name,
+            brand: brand,
+            servingName: servingName,
+            servingGrams: servingGrams,
+            kcal: kcal,
+            protein: protein,
+            carbs: carbs,
+            fat: fat,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt,
+            isDirty: isDirty,
+            modifiedByDeviceID: modifiedByDeviceID
+        )
+    }
+
+    func apply(
+        to model: CustomFood,
+        updatedAt: Date,
+        deletedAt: Date?,
+        isDirty: Bool,
+        modifiedByDeviceID: String
+    ) {
+        model.name = name
+        model.brand = brand
+        model.servingName = servingName
+        model.servingGrams = servingGrams
+        model.kcal = kcal
+        model.protein = protein
+        model.carbs = carbs
+        model.fat = fat
+        model.updatedAt = updatedAt
+        model.deletedAt = deletedAt
+        model.isDirty = isDirty
+        model.modifiedByDeviceID = modifiedByDeviceID
+    }
+}
+
+nonisolated extension FoodEntryPayload {
+    init(model: FoodEntry) {
+        self.init(
+            dayKey: model.dayKey,
+            mealRaw: model.mealRaw,
+            name: model.name,
+            sourceRaw: model.sourceRaw,
+            sourceRef: model.sourceRef,
+            grams: model.grams,
+            quantityText: model.quantityText,
+            kcal: model.kcal,
+            protein: model.protein,
+            carbs: model.carbs,
+            fat: model.fat,
+            loggedAt: model.loggedAt
+        )
+    }
+
+    func toModel(
+        id: UUID,
+        updatedAt: Date,
+        deletedAt: Date? = nil,
+        isDirty: Bool,
+        modifiedByDeviceID: String
+    ) -> FoodEntry {
+        FoodEntry(
+            id: id,
+            dayKey: dayKey,
+            mealRaw: mealRaw,
+            name: name,
+            sourceRaw: sourceRaw,
+            sourceRef: sourceRef,
+            grams: grams,
+            quantityText: quantityText,
+            kcal: kcal,
+            protein: protein,
+            carbs: carbs,
+            fat: fat,
+            loggedAt: loggedAt,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt,
+            isDirty: isDirty,
+            modifiedByDeviceID: modifiedByDeviceID
+        )
+    }
+
+    func apply(
+        to model: FoodEntry,
+        updatedAt: Date,
+        deletedAt: Date?,
+        isDirty: Bool,
+        modifiedByDeviceID: String
+    ) {
+        model.dayKey = dayKey
+        model.mealRaw = mealRaw
+        model.name = name
+        model.sourceRaw = sourceRaw
+        model.sourceRef = sourceRef
+        model.grams = grams
+        model.quantityText = quantityText
+        model.kcal = kcal
+        model.protein = protein
+        model.carbs = carbs
+        model.fat = fat
+        model.loggedAt = loggedAt
+        model.updatedAt = updatedAt
+        model.deletedAt = deletedAt
+        model.isDirty = isDirty
+        model.modifiedByDeviceID = modifiedByDeviceID
+    }
+}
+
+nonisolated extension FoodGoalPayload {
+    init(model: FoodGoal) {
+        self.init(
+            kcal: model.kcal,
+            protein: model.protein,
+            carbs: model.carbs,
+            fat: model.fat
+        )
+    }
+
+    func toModel(
+        id: UUID,
+        updatedAt: Date,
+        deletedAt: Date? = nil,
+        isDirty: Bool,
+        modifiedByDeviceID: String
+    ) -> FoodGoal {
+        FoodGoal(
+            id: id,
+            kcal: kcal,
+            protein: protein,
+            carbs: carbs,
+            fat: fat,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt,
+            isDirty: isDirty,
+            modifiedByDeviceID: modifiedByDeviceID
+        )
+    }
+
+    func apply(
+        to model: FoodGoal,
+        updatedAt: Date,
+        deletedAt: Date?,
+        isDirty: Bool,
+        modifiedByDeviceID: String
+    ) {
+        model.kcal = kcal
+        model.protein = protein
+        model.carbs = carbs
+        model.fat = fat
+        model.updatedAt = updatedAt
+        model.deletedAt = deletedAt
+        model.isDirty = isDirty
+        model.modifiedByDeviceID = modifiedByDeviceID
+    }
+}
+
 nonisolated extension SyncRecordEnvelope {
     init(model: HabitGroup, serverSeq: Int64? = nil) {
         self.init(
@@ -611,6 +1009,42 @@ nonisolated extension SyncRecordEnvelope {
             collection: .routineStepCheckIns,
             id: model.id,
             data: .routineStepCheckIn(RoutineStepCheckInPayload(model: model)),
+            updatedAt: model.updatedAt,
+            deviceID: model.modifiedByDeviceID,
+            deletedAt: model.deletedAt,
+            serverSeq: serverSeq
+        )
+    }
+
+    init(model: CustomFood, serverSeq: Int64? = nil) {
+        self.init(
+            collection: .customFoods,
+            id: model.id,
+            data: .customFood(CustomFoodPayload(model: model)),
+            updatedAt: model.updatedAt,
+            deviceID: model.modifiedByDeviceID,
+            deletedAt: model.deletedAt,
+            serverSeq: serverSeq
+        )
+    }
+
+    init(model: FoodEntry, serverSeq: Int64? = nil) {
+        self.init(
+            collection: .foodEntries,
+            id: model.id,
+            data: .foodEntry(FoodEntryPayload(model: model)),
+            updatedAt: model.updatedAt,
+            deviceID: model.modifiedByDeviceID,
+            deletedAt: model.deletedAt,
+            serverSeq: serverSeq
+        )
+    }
+
+    init(model: FoodGoal, serverSeq: Int64? = nil) {
+        self.init(
+            collection: .foodGoals,
+            id: model.id,
+            data: .foodGoal(FoodGoalPayload(model: model)),
             updatedAt: model.updatedAt,
             deviceID: model.modifiedByDeviceID,
             deletedAt: model.deletedAt,

@@ -12,9 +12,9 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable, Sendable {
     /// Sections appear as their increments ship (Health in Inc 4, Journal in Inc 6).
     var isAvailable: Bool {
         switch self {
-        case .today, .insights, .settings:
+        case .today, .health, .insights, .settings:
             true
-        case .health, .journal:
+        case .journal:
             false
         }
     }

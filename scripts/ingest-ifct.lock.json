@@ -1,0 +1,20 @@
+{
+  "packages": {
+    "@ifct2017/compositions": {
+      "version": "2.0.9",
+      "tarball": "https://registry.npmjs.org/@ifct2017/compositions/-/compositions-2.0.9.tgz",
+      "sha256": "623e31d4ea355cc829429c2d8e776fbdb5eba953ea713bad2b01c962d3e2cfd5"
+    },
+    "@ifct2017/columns": {
+      "version": "2.0.13",
+      "tarball": "https://registry.npmjs.org/@ifct2017/columns/-/columns-2.0.13.tgz",
+      "sha256": "355638df00b9611888d1352ad69422d72beded078fd3ff30671be91022ec2ff4"
+    }
+  },
+  "output": {
+    "path": "habito/Resources/ifct/foods.json",
+    "foodCount": 528,
+    "foodsSha256": "f95918758b4803f016644013b02d3b44a6af8574b885d25c09d14f558aadc6b1",
+    "fileSha256": "994746213106d220ec35a135c91794a93776b4f0289b03c291d82e4cd1da5b1c"
+  }
+}
