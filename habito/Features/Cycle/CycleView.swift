@@ -15,8 +15,7 @@ struct CycleView: View {
 
     @State private var today = DayKey.dayKey(for: Date(), calendar: DayKey.isoCalendar())
     @State private var monthAnchor = DayKey.dayKey(for: Date(), calendar: DayKey.isoCalendar())
-    @State private var selectedDay: DayKey?
-    @State private var isPresentingEditor = false
+    @State private var selectedDay: SelectedCycleDay?
     @State private var errorMessage: String?
 
     init() {}
@@ -74,15 +73,13 @@ struct CycleView: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
             refreshToday()
         }
-        .sheet(isPresented: $isPresentingEditor) {
-            if let selectedDay {
-                CycleDayEditorSheet(
-                    dayKey: selectedDay,
-                    existingDay: loggedByDay[selectedDay.rawValue],
-                    deviceID: deviceID,
-                    today: today
-                )
-            }
+        .sheet(item: $selectedDay) { selection in
+            CycleDayEditorSheet(
+                dayKey: selection.dayKey,
+                existingDay: loggedByDay[selection.dayKey.rawValue],
+                deviceID: deviceID,
+                today: today
+            )
         }
         .alert(
             "Cycle Action Failed",
@@ -232,8 +229,7 @@ struct CycleView: View {
 
                 Button {
                     guard !isFuture else { return }
-                    selectedDay = day
-                    isPresentingEditor = true
+                    selectedDay = SelectedCycleDay(dayKey: day)
                 } label: {
                     ZStack {
                         RoundedRectangle(cornerRadius: HabitoRadius.sm)
@@ -437,4 +433,9 @@ struct CycleView: View {
 private struct CalendarCell: Identifiable {
     let id: String
     let dayKey: DayKey?
+}
+
+private struct SelectedCycleDay: Identifiable {
+    let dayKey: DayKey
+    var id: String { dayKey.rawValue }
 }

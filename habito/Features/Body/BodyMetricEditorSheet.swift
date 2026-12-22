@@ -147,18 +147,24 @@ struct BodyMetricEditorSheet: View {
                 Stepper(value: $sleepHours, in: 0...24) {
                     LabeledContent("Hours", value: "\(sleepHours) h")
                 }
+                .onChange(of: sleepHours) { _, newValue in
+                    if newValue == 24 {
+                        sleepMinutes = 0
+                    }
+                }
                 .frame(minHeight: HabitoMetrics.minTapTarget)
                 .accessibilityIdentifier("body.editor.sleepHours")
 
-                Stepper(value: $sleepMinutes, in: 0...55, step: 5) {
+                Stepper(value: $sleepMinutes, in: 0...59, step: 5) {
                     LabeledContent("Minutes", value: "\(sleepMinutes) min")
                 }
+                .disabled(sleepHours == 24)
                 .frame(minHeight: HabitoMetrics.minTapTarget)
                 .accessibilityIdentifier("body.editor.sleepMinutes")
             } header: {
                 Text("Duration")
             } footer: {
-                let total = min(1_440, sleepHours * 60 + sleepMinutes)
+                let total = min(1_440, sleepHours * 60 + (sleepHours == 24 ? 0 : sleepMinutes))
                 Text("Total: \(BodyFormatting.formatSleep(minutes: Double(total))).")
             }
 
@@ -213,10 +219,11 @@ struct BodyMetricEditorSheet: View {
                 numberText = BodyFormatting.formatEditableWater(ml: existingMl, unit: waterUnit)
             }
         case .sleep(let existingMinutes):
-            if let existingMinutes {
-                let total = max(0, min(1_440, Int(existingMinutes.rounded())))
+            if let existingMinutes, existingMinutes.isFinite {
+                let clamped = max(0, min(1_440, existingMinutes))
+                let total = Int(clamped.rounded())
                 sleepHours = total / 60
-                sleepMinutes = ((total % 60) / 5) * 5
+                sleepMinutes = sleepHours == 24 ? 0 : (total % 60)
             }
         case .mood(let existingValue):
             selectedMood = existingValue.map { max(1, min(5, $0)) } ?? 3
@@ -254,7 +261,7 @@ struct BodyMetricEditorSheet: View {
                 try service.setWater(ml: ml, on: dayKey)
 
             case .sleep:
-                let totalMinutes = Double(sleepHours * 60 + sleepMinutes)
+                let totalMinutes = Double(min(1_440, sleepHours * 60 + (sleepHours == 24 ? 0 : sleepMinutes)))
                 try service.setMetric(kind: .sleep, value: totalMinutes, on: dayKey)
 
             case .mood:

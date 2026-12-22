@@ -223,7 +223,7 @@ struct BodyChartsSection: View {
 
     private var dateDomain: ClosedRange<Date> {
         let start = endDay.addingDays(-(selectedRange.days - 1), calendar: calendar).date(calendar: calendar)
-        let end = endDay.date(calendar: calendar)
+        let end = endDay.addingDays(1, calendar: calendar).date(calendar: calendar)
         return start...end
     }
 

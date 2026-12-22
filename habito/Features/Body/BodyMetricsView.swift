@@ -25,9 +25,7 @@ struct BodyMetricsView: View {
     @State private var today = DayKey.dayKey(for: Date(), calendar: DayKey.isoCalendar())
     @State private var selectedDay = DayKey.dayKey(for: Date(), calendar: DayKey.isoCalendar())
     @State private var selectedChartRange: BodySeriesRange = .week
-    @State private var showDatePicker = false
-    @State private var showWaterGoalSheet = false
-    @State private var editorTarget: BodyEditorTarget?
+    @State private var activeSheet: BodyMetricsSheet?
     @State private var errorMessage: String?
 
     init() {}
@@ -97,44 +95,45 @@ struct BodyMetricsView: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
             refreshToday()
         }
-        .sheet(isPresented: $showDatePicker) {
-            NavigationStack {
-                DatePicker(
-                    "Select Date",
-                    selection: selectedDateBinding,
-                    in: ...todayDate,
-                    displayedComponents: .date
-                )
-                .datePickerStyle(.graphical)
-                .padding()
-                .navigationTitle("Select Date")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") {
-                            showDatePicker = false
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .datePicker:
+                NavigationStack {
+                    DatePicker(
+                        "Select Date",
+                        selection: selectedDateBinding,
+                        in: ...todayDate,
+                        displayedComponents: .date
+                    )
+                    .datePickerStyle(.graphical)
+                    .padding()
+                    .navigationTitle("Select Date")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") {
+                                activeSheet = nil
+                            }
+                            .frame(minHeight: HabitoMetrics.minTapTarget)
                         }
-                        .frame(minHeight: HabitoMetrics.minTapTarget)
                     }
                 }
+                .presentationDetents([.medium])
+            case .editor(let target):
+                BodyMetricEditorSheet(
+                    target: target,
+                    dayKey: selectedDay,
+                    deviceID: deviceID,
+                    weightUnit: weightUnit,
+                    waterUnit: waterUnit
+                )
+            case .waterGoal:
+                WaterGoalSheet(
+                    existingGoalMl: currentWaterGoalMl,
+                    deviceID: deviceID,
+                    waterUnit: waterUnit
+                )
             }
-            .presentationDetents([.medium])
-        }
-        .sheet(item: $editorTarget) { target in
-            BodyMetricEditorSheet(
-                target: target,
-                dayKey: selectedDay,
-                deviceID: deviceID,
-                weightUnit: weightUnit,
-                waterUnit: waterUnit
-            )
-        }
-        .sheet(isPresented: $showWaterGoalSheet) {
-            WaterGoalSheet(
-                existingGoalMl: currentWaterGoalMl,
-                deviceID: deviceID,
-                waterUnit: waterUnit
-            )
         }
         .alert(
             "Body Metric Error",
@@ -170,7 +169,7 @@ struct BodyMetricsView: View {
             Spacer()
 
             Button {
-                showDatePicker = true
+                activeSheet = .datePicker
             } label: {
                 HStack(spacing: HabitoSpacing.xs) {
                     Image(systemName: "calendar")
@@ -216,7 +215,7 @@ struct BodyMetricsView: View {
         let weightKg = metricValue(.weight, on: selectedDay)
 
         return Button {
-            editorTarget = .weight(existingKg: weightKg)
+            activeSheet = .editor(.weight(existingKg: weightKg))
         } label: {
             HStack(spacing: HabitoSpacing.md) {
                 metricIcon("scalemass", tint: HabitColor.teal.color)
@@ -249,7 +248,6 @@ struct BodyMetricsView: View {
         }
         .buttonStyle(.plain)
         .habitoSurface()
-        .accessibilityElement(children: .contain)
         .accessibilityLabel(
             weightKg.map { "Weight, \(BodyUnitConverter.formatWeight(kg: $0, unit: weightUnit))" }
                 ?? "Weight, not logged"
@@ -270,7 +268,7 @@ struct BodyMetricsView: View {
         return VStack(alignment: .leading, spacing: HabitoSpacing.md) {
             HStack(spacing: HabitoSpacing.md) {
                 Button {
-                    editorTarget = .waterEdit(existingMl: waterMl)
+                    activeSheet = .editor(.waterEdit(existingMl: waterMl))
                 } label: {
                     HStack(spacing: HabitoSpacing.md) {
                         metricIcon("drop.fill", tint: HabitColor.indigo.color)
@@ -302,7 +300,7 @@ struct BodyMetricsView: View {
                 )
 
                 Button {
-                    showWaterGoalSheet = true
+                    activeSheet = .waterGoal
                 } label: {
                     Label("Goal", systemImage: "target")
                         .font(.caption.weight(.semibold))
@@ -316,12 +314,15 @@ struct BodyMetricsView: View {
             }
 
             if let progressFraction {
+                let progressPercent = progressFraction.isFinite
+                    ? Int(min(max(progressFraction * 100, 0), 9_999).rounded())
+                    : 0
                 VStack(alignment: .leading, spacing: HabitoSpacing.xs) {
                     ProgressView(value: min(max(progressFraction, 0), 1))
                         .tint(isGoalMet ? HabitColor.forest.color : HabitColor.indigo.color)
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: progressFraction)
                         .accessibilityLabel("Water goal progress")
-                        .accessibilityValue("\(Int((progressFraction * 100).rounded())) percent")
+                        .accessibilityValue("\(progressPercent) percent")
 
                     HStack {
                         if isGoalMet {
@@ -333,7 +334,7 @@ struct BodyMetricsView: View {
                                 .foregroundStyle(Color(.habitoTextSecondary))
                         }
                         Spacer()
-                        Text("\(Int((progressFraction * 100).rounded()))%")
+                        Text("\(progressPercent)%")
                             .font(.caption.weight(.medium).monospacedDigit())
                             .foregroundStyle(Color(.habitoTextSecondary))
                     }
@@ -366,7 +367,7 @@ struct BodyMetricsView: View {
                 .accessibilityIdentifier("body.water.quickAdd500")
 
                 Button {
-                    editorTarget = .waterAdd
+                    activeSheet = .editor(.waterAdd)
                 } label: {
                     Text("Custom")
                         .font(.subheadline.weight(.semibold))
@@ -391,7 +392,7 @@ struct BodyMetricsView: View {
         let sleepMinutes = metricValue(.sleep, on: selectedDay)
 
         return Button {
-            editorTarget = .sleep(existingMinutes: sleepMinutes)
+            activeSheet = .editor(.sleep(existingMinutes: sleepMinutes))
         } label: {
             HStack(spacing: HabitoSpacing.md) {
                 metricIcon("bed.double.fill", tint: HabitColor.plum.color)
@@ -424,7 +425,6 @@ struct BodyMetricsView: View {
         }
         .buttonStyle(.plain)
         .habitoSurface()
-        .accessibilityElement(children: .contain)
         .accessibilityLabel(
             sleepMinutes.map { "Sleep, \(BodyFormatting.formatSleep(minutes: $0))" }
                 ?? "Sleep, not logged"
@@ -436,10 +436,13 @@ struct BodyMetricsView: View {
     // MARK: - Mood Card
 
     private var moodCard: some View {
-        let moodValue = metricValue(.mood, on: selectedDay).map { Int($0.rounded()) }
+        let moodValue = metricValue(.mood, on: selectedDay).flatMap { raw -> Int? in
+            guard raw.isFinite else { return nil }
+            return Int(min(max(raw, 1), 5).rounded())
+        }
 
         return Button {
-            editorTarget = .mood(existingValue: moodValue)
+            activeSheet = .editor(.mood(existingValue: moodValue))
         } label: {
             HStack(spacing: HabitoSpacing.md) {
                 metricIcon(
@@ -480,7 +483,6 @@ struct BodyMetricsView: View {
         }
         .buttonStyle(.plain)
         .habitoSurface()
-        .accessibilityElement(children: .contain)
         .accessibilityLabel(
             moodValue.map { "Mood, \($0) out of 5, \(BodyFormatting.moodLabel(for: $0))" }
                 ?? "Mood, not logged"
@@ -519,6 +521,20 @@ struct BodyMetricsView: View {
             if wasViewingToday {
                 selectedDay = latest
             }
+        }
+    }
+}
+
+private enum BodyMetricsSheet: Identifiable {
+    case datePicker
+    case editor(BodyEditorTarget)
+    case waterGoal
+
+    var id: String {
+        switch self {
+        case .datePicker: "datePicker"
+        case .editor(let target): "editor-\(target.id)"
+        case .waterGoal: "waterGoal"
         }
     }
 }

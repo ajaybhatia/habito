@@ -17,7 +17,9 @@ enum BodyFormatting {
     }
 
     static func formatSleep(minutes: Double) -> String {
-        let totalMinutes = max(0, Int(minutes.rounded()))
+        guard minutes.isFinite else { return "0m" }
+        let clamped = max(0, min(Double(Int.max / 2), minutes))
+        let totalMinutes = Int(clamped.rounded())
         let hours = totalMinutes / 60
         let mins = totalMinutes % 60
         if hours == 0 {
@@ -27,11 +29,6 @@ enum BodyFormatting {
             return "\(hours)h"
         }
         return "\(hours)h \(mins)m"
-    }
-
-    static func formatSleepHours(_ minutes: Double) -> String {
-        let hours = max(0, minutes) / 60.0
-        return String(format: "%.1f h", hours)
     }
 
     static func moodLabel(for value: Int) -> String {
@@ -57,11 +54,12 @@ enum BodyFormatting {
     }
 
     static func quickAddLabel(ml: Double, unit: WaterUnit) -> String {
+        let safeMl = ml.isFinite ? max(0, min(Double(Int.max / 2), ml)) : 0
         switch unit {
         case .ml:
-            return "+\(Int(ml.rounded())) ml"
+            return "+\(Int(safeMl.rounded())) ml"
         case .l:
-            let liters = BodyUnitConverter.mlToL(ml)
+            let liters = BodyUnitConverter.mlToL(safeMl)
             return String(format: "+%.2f L", liters)
         }
     }
@@ -85,16 +83,6 @@ enum BodyFormatting {
             return String(format: "%.0f", ml.rounded())
         case .l:
             return String(format: "%.2f", BodyUnitConverter.mlToL(ml))
-        }
-    }
-
-    static func formatAxisDate(_ dayKey: DayKey, range: BodySeriesRange, calendar: Calendar = DayKey.isoCalendar()) -> String {
-        let date = dayKey.date(calendar: calendar)
-        switch range {
-        case .week:
-            return date.formatted(.dateTime.weekday(.narrow))
-        case .month, .quarter:
-            return date.formatted(.dateTime.day().month(.abbreviated))
         }
     }
 }
