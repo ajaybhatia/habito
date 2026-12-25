@@ -71,6 +71,9 @@ nonisolated enum MedicationAdherenceEngine {
                 if let pausedAt = medication.pausedAt, occurrence >= pausedAt {
                     continue
                 }
+                if medication.pausedPeriods.contains(where: { occurrence >= $0.start && occurrence < $0.end }) {
+                    continue
+                }
 
                 let key = "\(day.rawValue)|\(timeMinutes)"
                 let logged = doseLookup[key]
@@ -235,9 +238,13 @@ final class MedicationService {
         guard let existing = try medication(id: id) else {
             throw MedicationValidationError.notFound
         }
+        let now = clock.now()
+        if let pausedAt = existing.pausedAt {
+            existing.pausedPeriods.append(PausedPeriod(start: pausedAt, end: now))
+        }
         existing.isActive = true
         existing.pausedAt = nil
-        StoreHelpers.stamp(existing, at: clock.now(), deviceID: deviceID)
+        StoreHelpers.stamp(existing, at: now, deviceID: deviceID)
         try StoreHelpers.saveOrRollback(context)
         return existing
     }

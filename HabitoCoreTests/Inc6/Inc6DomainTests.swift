@@ -1125,6 +1125,127 @@ struct Inc6DomainTests {
         #expect(shortMatches.count == 1)
         #expect(shortMatches[0].snippet == "short")
     }
+
+    // MARK: - Fix Cycle 2
+
+    @Test("Paused period across resume excludes paused days from due doses while active days count")
+    func pauseResumeAdherenceExcludesPausedPeriod() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let clock = MutableClock(Self.makeDate(year: 2026, month: 6, day: 10, hour: 0, minute: 0))
+        let service = MedicationService(
+            context: context,
+            clock: clock,
+            deviceID: "dev-1",
+            calendarProvider: { Self.utcCalendar }
+        )
+
+        let med = try service.createMedication(
+            MedicationDraft(name: "Metformin", doseAmount: 500, doseUnit: .mg, schedule: .daily, timeMinutes: [480])
+        )
+
+        let pauseTime = Self.makeDate(year: 2026, month: 6, day: 12, hour: 13, minute: 0)
+        clock.set(pauseTime)
+        try service.pauseMedication(id: med.id)
+
+        let resumeTime = Self.makeDate(year: 2026, month: 6, day: 15, hour: 13, minute: 0)
+        clock.set(resumeTime)
+        let resumed = try service.resumeMedication(id: med.id)
+        #expect(resumed.pausedPeriods == [PausedPeriod(start: pauseTime, end: resumeTime)])
+
+        // 08:00 doses on June 11, 12 (before pause), 16, 17 (after resume) are due; June 13, 14, 15 fall in the pause.
+        clock.set(Self.makeDate(year: 2026, month: 6, day: 17, hour: 12, minute: 0))
+        try service.logDose(
+            medicationID: med.id,
+            dayKey: DayKey(year: 2026, month: 6, day: 11),
+            timeMinutes: 480,
+            state: .taken
+        )
+        try service.logDose(
+            medicationID: med.id,
+            dayKey: DayKey(year: 2026, month: 6, day: 16),
+            timeMinutes: 480,
+            state: .taken
+        )
+
+        let summary = try service.adherence(days: 7, medicationID: med.id)
+        #expect(summary.due == 4)
+        #expect(summary.taken == 2)
+        #expect(summary.skipped == 0)
+        #expect(summary.rate == 0.5)
+    }
+
+    @Test("Calendar markers include mood-only journal entries")
+    func entryDayKeysIncludesMoodOnlyEntry() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let clock = MutableClock(Self.fixedNow)
+        let journal = JournalService(
+            context: context,
+            clock: clock,
+            deviceID: "dev-1",
+            calendarProvider: { Self.utcCalendar }
+        )
+
+        let bodyDay = DayKey(year: 2026, month: 6, day: 12)
+        let moodDay = DayKey(year: 2026, month: 6, day: 13)
+        try journal.saveEntry(dayKey: bodyDay, bodyMarkdown: "Had a walk", tagIDs: [])
+        let savedMood = try journal.saveEntry(dayKey: moodDay, bodyMarkdown: "", tagIDs: [], mood: 4)
+        #expect(savedMood != nil)
+
+        let markers = try journal.entryDayKeys(year: 2026, month: 6)
+        #expect(markers == [bodyDay, moodDay])
+    }
+
+    @Test("Deleting a tag prunes empty entries and keeps entries with body or mood")
+    func deleteTagPrunesEmptyEntriesAndKeepsNonEmpty() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let clock = MutableClock(Self.fixedNow)
+        let journal = JournalService(
+            context: context,
+            clock: clock,
+            deviceID: "dev-1",
+            calendarProvider: { Self.utcCalendar }
+        )
+
+        let tag = try journal.createOrFetchTag(name: "Temp")
+        let emptyDay = DayKey(year: 2026, month: 6, day: 12)
+        let bodyDay = DayKey(year: 2026, month: 6, day: 13)
+        let moodDay = DayKey(year: 2026, month: 6, day: 14)
+        try journal.saveEntry(dayKey: emptyDay, bodyMarkdown: "   ", tagIDs: [tag.id])
+        try journal.saveEntry(dayKey: bodyDay, bodyMarkdown: "Keeps entry", tagIDs: [tag.id])
+        try journal.saveEntry(dayKey: moodDay, bodyMarkdown: "", tagIDs: [tag.id], mood: 5)
+        #expect(try journal.entry(on: emptyDay)?.tagIDs == [tag.id])
+
+        try journal.deleteTag(id: tag.id)
+
+        #expect(try journal.entry(on: emptyDay) == nil)
+        #expect(try journal.entry(on: bodyDay)?.tagIDs.isEmpty == true)
+        #expect(try journal.entry(on: bodyDay)?.bodyMarkdown == "Keeps entry")
+        #expect(try journal.entry(on: moodDay)?.tagIDs.isEmpty == true)
+        #expect(try journal.searchEntries(query: "").map(\.dayKey) == [moodDay, bodyDay])
+        #expect(try journal.entryDayKeys(year: 2026, month: 6) == [bodyDay, moodDay])
+    }
+
+    @Test("JournalValidator boolean helpers accept valid and reject invalid inputs")
+    func journalValidatorBooleanHelpers() {
+        #expect(JournalValidator.isValidBody(""))
+        #expect(JournalValidator.isValidBody("   "))
+        #expect(JournalValidator.isValidBody("Morning notes"))
+        #expect(JournalValidator.isValidBody(String(repeating: "a", count: JournalValidator.bodyMaxLength)))
+        #expect(!JournalValidator.isValidBody(String(repeating: "a", count: JournalValidator.bodyMaxLength + 1)))
+        #expect(!JournalValidator.isValidBody("Bad\u{FEFF}body"))
+        #expect(!JournalValidator.isValidBody("Bad\u{0007}body"))
+
+        #expect(JournalValidator.isValidTagName("Work"))
+        #expect(JournalValidator.isValidTagName("Café"))
+        #expect(JournalValidator.isValidTagName(String(repeating: "t", count: JournalValidator.tagNameMaxLength)))
+        #expect(!JournalValidator.isValidTagName(""))
+        #expect(!JournalValidator.isValidTagName("   "))
+        #expect(!JournalValidator.isValidTagName(String(repeating: "t", count: JournalValidator.tagNameMaxLength + 1)))
+        #expect(!JournalValidator.isValidTagName("Bad\u{0007}tag"))
+    }
 }
 
 private final class MutableClock: Clock, @unchecked Sendable {

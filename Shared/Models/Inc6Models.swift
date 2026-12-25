@@ -84,6 +84,11 @@ nonisolated enum MedicationDoseStatus: String, CaseIterable, Codable, Sendable, 
     var id: String { rawValue }
 }
 
+nonisolated struct PausedPeriod: Codable, Equatable, Sendable {
+    let start: Date
+    let end: Date
+}
+
 // MARK: - Models
 
 @Model
@@ -100,6 +105,7 @@ final class Medication: SyncRecord {
     var notes: String?
     var isActive: Bool
     var pausedAt: Date?
+    var pausedPeriods: [PausedPeriod]
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date?
@@ -117,6 +123,7 @@ final class Medication: SyncRecord {
         notes: String? = nil,
         isActive: Bool = true,
         pausedAt: Date? = nil,
+        pausedPeriods: [PausedPeriod] = [],
         createdAt: Date,
         updatedAt: Date,
         deletedAt: Date? = nil,
@@ -133,6 +140,7 @@ final class Medication: SyncRecord {
         self.notes = notes
         self.isActive = isActive
         self.pausedAt = pausedAt
+        self.pausedPeriods = pausedPeriods
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.deletedAt = deletedAt
@@ -169,6 +177,7 @@ final class Medication: SyncRecord {
             notes: notes,
             isActive: isActive,
             pausedAt: pausedAt,
+            pausedPeriods: pausedPeriods,
             createdAt: createdAt,
             updatedAt: updatedAt,
             deletedAt: deletedAt,
@@ -388,6 +397,7 @@ nonisolated struct MedicationSnapshot: Sendable, Equatable, Identifiable {
     let notes: String?
     let isActive: Bool
     let pausedAt: Date?
+    var pausedPeriods: [PausedPeriod] = []
     let createdAt: Date
     let updatedAt: Date
     let deletedAt: Date?
@@ -782,5 +792,13 @@ nonisolated enum JournalValidator {
         guard dayKey <= today else {
             throw JournalValidationError.futureDate
         }
+    }
+
+    static func isValidBody(_ raw: String) -> Bool {
+        (try? validateBody(raw)) != nil
+    }
+
+    static func isValidTagName(_ raw: String) -> Bool {
+        (try? validateTagName(raw)) != nil
     }
 }
