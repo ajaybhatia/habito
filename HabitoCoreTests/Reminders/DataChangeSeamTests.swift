@@ -58,7 +58,9 @@ struct DataChangeSeamTests {
             forName: .habitoDataDidChange,
             object: nil,
             queue: nil
-        ) { _ in
+        ) { notification in
+            let source = notification.userInfo?[HabitoDataChange.sourceKey] as? String
+            guard source == HabitoDataChange.Source.checkIn.rawValue else { return }
             counter.increment()
         }
         defer { NotificationCenter.default.removeObserver(token) }
@@ -97,7 +99,9 @@ struct DataChangeSeamTests {
             forName: .habitoDataDidChange,
             object: nil,
             queue: nil
-        ) { _ in
+        ) { notification in
+            let source = notification.userInfo?[HabitoDataChange.sourceKey] as? String
+            guard source == HabitoDataChange.Source.syncPull.rawValue else { return }
             counter.increment()
         }
         defer { NotificationCenter.default.removeObserver(token) }

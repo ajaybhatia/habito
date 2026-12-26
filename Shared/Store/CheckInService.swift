@@ -351,7 +351,7 @@ final class CheckInService {
 
     private func saveAndNotify() throws {
         try StoreHelpers.saveOrRollback(context)
-        HabitoDataChange.post()
+        HabitoDataChange.post(.checkIn)
     }
 
     private func validateDateAndNow(_ dayKey: DayKey) throws -> Date {

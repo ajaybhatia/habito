@@ -5,7 +5,22 @@ extension Notification.Name {
 }
 
 nonisolated enum HabitoDataChange {
-    static func post() {
-        NotificationCenter.default.post(name: .habitoDataDidChange, object: nil)
+    enum Source: String, Sendable {
+        case checkIn
+        case syncPull
+        case importArchive
+        case deleteAccount
+        case merge
+        case discardLocal
+    }
+
+    static let sourceKey = "source"
+
+    static func post(_ source: Source) {
+        NotificationCenter.default.post(
+            name: .habitoDataDidChange,
+            object: nil,
+            userInfo: [sourceKey: source.rawValue]
+        )
     }
 }

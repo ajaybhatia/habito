@@ -215,7 +215,7 @@ final class AccountSyncCoordinator {
             try await authService.deleteAccount()
             if eraseLocalData {
                 try HabitoStore.wipeAllUserData(in: modelContainer.mainContext, cursorStore: cursorStore)
-                HabitoDataChange.post()
+                HabitoDataChange.post(.deleteAccount)
             } else {
                 cursorStore.reset()
             }
@@ -323,7 +323,7 @@ final class AccountSyncCoordinator {
                 return
             }
             completeSignIn(with: pendingSession)
-            HabitoDataChange.post()
+            HabitoDataChange.post(.merge)
 
         case .discardLocal:
             guard let pendingSession = pendingMergeSession else {
@@ -332,7 +332,7 @@ final class AccountSyncCoordinator {
             }
             do {
                 try HabitoStore.wipeAllUserData(in: modelContainer.mainContext, cursorStore: cursorStore)
-                HabitoDataChange.post()
+                HabitoDataChange.post(.discardLocal)
             } catch let storeError as StoreError {
                 errorMessage = storeError.errorDescription
                 return
@@ -421,7 +421,7 @@ final class AccountSyncCoordinator {
             backupErrorMessage = nil
             let totalChanged = summary.insertedCount + summary.updatedCount
             lastBackupSummary = "Imported \(totalChanged) item\(totalChanged == 1 ? "" : "s") (\(summary.skippedCount) skipped)."
-            HabitoDataChange.post()
+            HabitoDataChange.post(.importArchive)
             return summary
         } catch let archiveError as ExportArchiveError {
             backupErrorMessage = archiveError.errorDescription

@@ -189,7 +189,7 @@ actor SyncEngine {
 
         if appliedTotal > 0 {
             await MainActor.run {
-                HabitoDataChange.post()
+                HabitoDataChange.post(.syncPull)
             }
         }
 
