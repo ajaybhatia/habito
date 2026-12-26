@@ -54,15 +54,13 @@ struct DataChangeSeamTests {
             calendarProvider: { calendar }
         )
         let counter = NotificationCounter()
-        let senderID = String(describing: ObjectIdentifier(service))
         let token = NotificationCenter.default.addObserver(
             forName: .habitoDataDidChange,
-            object: nil,
+            object: service,
             queue: nil
         ) { notification in
             let source = notification.userInfo?[HabitoDataChange.sourceKey] as? String
-            let sender = notification.userInfo?[HabitoDataChange.senderKey] as? String
-            guard source == HabitoDataChange.Source.checkIn.rawValue, sender == senderID else { return }
+            guard source == HabitoDataChange.Source.checkIn.rawValue else { return }
             counter.increment()
         }
         defer { NotificationCenter.default.removeObserver(token) }
@@ -97,15 +95,13 @@ struct DataChangeSeamTests {
         _ = await engineA.syncNow()
 
         let counter = NotificationCounter()
-        let senderID = String(describing: ObjectIdentifier(engineB))
         let token = NotificationCenter.default.addObserver(
             forName: .habitoDataDidChange,
-            object: nil,
+            object: engineB,
             queue: nil
         ) { notification in
             let source = notification.userInfo?[HabitoDataChange.sourceKey] as? String
-            let sender = notification.userInfo?[HabitoDataChange.senderKey] as? String
-            guard source == HabitoDataChange.Source.syncPull.rawValue, sender == senderID else { return }
+            guard source == HabitoDataChange.Source.syncPull.rawValue else { return }
             counter.increment()
         }
         defer { NotificationCenter.default.removeObserver(token) }
