@@ -346,6 +346,7 @@ nonisolated struct MedicationPayload: Codable, Equatable, Sendable {
     let notes: String?
     let isActive: Bool
     let pausedAt: Date?
+    let pausedPeriods: [PausedPeriod]
     let createdAt: Date
 
     init(
@@ -358,6 +359,7 @@ nonisolated struct MedicationPayload: Codable, Equatable, Sendable {
         notes: String? = nil,
         isActive: Bool = true,
         pausedAt: Date? = nil,
+        pausedPeriods: [PausedPeriod] = [],
         createdAt: Date
     ) {
         self.name = name
@@ -369,6 +371,7 @@ nonisolated struct MedicationPayload: Codable, Equatable, Sendable {
         self.notes = notes
         self.isActive = isActive
         self.pausedAt = pausedAt
+        self.pausedPeriods = pausedPeriods
         self.createdAt = createdAt
     }
 }
@@ -610,6 +613,7 @@ nonisolated extension MedicationPayload {
             notes: draft.notes,
             isActive: isActive,
             pausedAt: pausedAt,
+            pausedPeriods: pausedPeriods,
             createdAt: createdAt
         )
     }
@@ -1610,6 +1614,7 @@ nonisolated extension MedicationPayload {
             notes: model.notes,
             isActive: model.isActive,
             pausedAt: model.pausedAt,
+            pausedPeriods: model.pausedPeriods,
             createdAt: model.createdAt
         )
     }
@@ -1632,6 +1637,7 @@ nonisolated extension MedicationPayload {
             notes: notes,
             isActive: isActive,
             pausedAt: pausedAt,
+            pausedPeriods: pausedPeriods,
             createdAt: createdAt,
             updatedAt: updatedAt,
             deletedAt: deletedAt,
@@ -1656,6 +1662,7 @@ nonisolated extension MedicationPayload {
         model.notes = notes
         model.isActive = isActive
         model.pausedAt = pausedAt
+        model.pausedPeriods = pausedPeriods
         model.createdAt = createdAt
         model.updatedAt = updatedAt
         model.deletedAt = deletedAt

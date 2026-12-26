@@ -499,7 +499,12 @@ private nonisolated enum Inc6TextValidation {
         let normalizedLineEndings = allowNewlines
             ? raw.replacingOccurrences(of: "\r\n", with: "\n")
             : raw
-        let trimmed = normalizedLineEndings.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Trim whitespace and line endings, but not NEL (U+0085): it is a newline
+        // per CharacterSet.newlines yet a control character the scalar check rejects,
+        // so trimming it would silently accept a value the validator must refuse.
+        let trimSet = CharacterSet.whitespacesAndNewlines
+            .subtracting(CharacterSet(charactersIn: "\u{0085}"))
+        let trimmed = normalizedLineEndings.trimmingCharacters(in: trimSet)
         if trimmed.isEmpty {
             return allowEmpty ? .success("") : .failure(.empty)
         }
