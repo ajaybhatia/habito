@@ -1125,6 +1125,866 @@ struct Inc6DomainTests {
         #expect(shortMatches.count == 1)
         #expect(shortMatches[0].snippet == "short")
     }
+
+    // MARK: - Paused Periods & Adherence
+
+    @Test("Paused period across resume excludes paused days from due doses while active days count")
+    func pauseResumeAdherenceExcludesPausedPeriod() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let clock = MutableClock(Self.makeDate(year: 2026, month: 6, day: 10, hour: 0, minute: 0))
+        let service = MedicationService(
+            context: context,
+            clock: clock,
+            deviceID: "dev-1",
+            calendarProvider: { Self.utcCalendar }
+        )
+
+        let med = try service.createMedication(
+            MedicationDraft(name: "Metformin", doseAmount: 500, doseUnit: .mg, schedule: .daily, timeMinutes: [480])
+        )
+
+        let pauseTime = Self.makeDate(year: 2026, month: 6, day: 12, hour: 13, minute: 0)
+        clock.set(pauseTime)
+        try service.pauseMedication(id: med.id)
+
+        let resumeTime = Self.makeDate(year: 2026, month: 6, day: 15, hour: 13, minute: 0)
+        clock.set(resumeTime)
+        let resumed = try service.resumeMedication(id: med.id)
+        #expect(resumed.pausedPeriods == [PausedPeriod(start: pauseTime, end: resumeTime)])
+
+        // 08:00 doses on June 11, 12 (before pause), 16, 17 (after resume) are due; June 13, 14, 15 fall in the pause.
+        clock.set(Self.makeDate(year: 2026, month: 6, day: 17, hour: 12, minute: 0))
+        try service.logDose(
+            medicationID: med.id,
+            dayKey: DayKey(year: 2026, month: 6, day: 11),
+            timeMinutes: 480,
+            state: .taken
+        )
+        try service.logDose(
+            medicationID: med.id,
+            dayKey: DayKey(year: 2026, month: 6, day: 16),
+            timeMinutes: 480,
+            state: .taken
+        )
+
+        let summary = try service.adherence(days: 7, medicationID: med.id)
+        #expect(summary.due == 4)
+        #expect(summary.taken == 2)
+        #expect(summary.skipped == 0)
+        #expect(summary.rate == 0.5)
+    }
+
+    @Test("Calendar markers include mood-only journal entries")
+    func entryDayKeysIncludesMoodOnlyEntry() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let clock = MutableClock(Self.fixedNow)
+        let journal = JournalService(
+            context: context,
+            clock: clock,
+            deviceID: "dev-1",
+            calendarProvider: { Self.utcCalendar }
+        )
+
+        let bodyDay = DayKey(year: 2026, month: 6, day: 12)
+        let moodDay = DayKey(year: 2026, month: 6, day: 13)
+        try journal.saveEntry(dayKey: bodyDay, bodyMarkdown: "Had a walk", tagIDs: [])
+        let savedMood = try journal.saveEntry(dayKey: moodDay, bodyMarkdown: "", tagIDs: [], mood: 4)
+        #expect(savedMood != nil)
+
+        let markers = try journal.entryDayKeys(year: 2026, month: 6)
+        #expect(markers == [bodyDay, moodDay])
+    }
+
+    @Test("Deleting a tag prunes empty entries and keeps entries with body or mood")
+    func deleteTagPrunesEmptyEntriesAndKeepsNonEmpty() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let clock = MutableClock(Self.fixedNow)
+        let journal = JournalService(
+            context: context,
+            clock: clock,
+            deviceID: "dev-1",
+            calendarProvider: { Self.utcCalendar }
+        )
+
+        let tag = try journal.createOrFetchTag(name: "Temp")
+        let emptyDay = DayKey(year: 2026, month: 6, day: 12)
+        let bodyDay = DayKey(year: 2026, month: 6, day: 13)
+        let moodDay = DayKey(year: 2026, month: 6, day: 14)
+        try journal.saveEntry(dayKey: emptyDay, bodyMarkdown: "   ", tagIDs: [tag.id])
+        try journal.saveEntry(dayKey: bodyDay, bodyMarkdown: "Keeps entry", tagIDs: [tag.id])
+        try journal.saveEntry(dayKey: moodDay, bodyMarkdown: "", tagIDs: [tag.id], mood: 5)
+        #expect(try journal.entry(on: emptyDay)?.tagIDs == [tag.id])
+
+        try journal.deleteTag(id: tag.id)
+
+        #expect(try journal.entry(on: emptyDay) == nil)
+        #expect(try journal.entry(on: bodyDay)?.tagIDs.isEmpty == true)
+        #expect(try journal.entry(on: bodyDay)?.bodyMarkdown == "Keeps entry")
+        #expect(try journal.entry(on: moodDay)?.tagIDs.isEmpty == true)
+        #expect(try journal.searchEntries(query: "").map(\.dayKey) == [moodDay, bodyDay])
+        #expect(try journal.entryDayKeys(year: 2026, month: 6) == [bodyDay, moodDay])
+    }
+
+    @Test("JournalValidator boolean helpers accept valid and reject invalid inputs")
+    func journalValidatorBooleanHelpers() {
+        #expect(JournalValidator.isValidBody(""))
+        #expect(JournalValidator.isValidBody("   "))
+        #expect(JournalValidator.isValidBody("Morning notes"))
+        #expect(JournalValidator.isValidBody(String(repeating: "a", count: JournalValidator.bodyMaxLength)))
+        #expect(!JournalValidator.isValidBody(String(repeating: "a", count: JournalValidator.bodyMaxLength + 1)))
+        #expect(!JournalValidator.isValidBody("Bad\u{FEFF}body"))
+        #expect(!JournalValidator.isValidBody("Bad\u{0007}body"))
+
+        #expect(JournalValidator.isValidTagName("Work"))
+        #expect(JournalValidator.isValidTagName("Café"))
+        #expect(JournalValidator.isValidTagName(String(repeating: "t", count: JournalValidator.tagNameMaxLength)))
+        #expect(!JournalValidator.isValidTagName(""))
+        #expect(!JournalValidator.isValidTagName("   "))
+        #expect(!JournalValidator.isValidTagName(String(repeating: "t", count: JournalValidator.tagNameMaxLength + 1)))
+        #expect(!JournalValidator.isValidTagName("Bad\u{0007}tag"))
+    }
+
+    // MARK: - Export/Import & On-Disk Round Trips
+
+    @Test("Adherence respects multiple pause/resume cycles, exact occurrence boundaries, and doses logged while paused")
+    func adherenceMultiplePauseCyclesAndBoundaries() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let clock = MutableClock(Self.makeDate(year: 2026, month: 6, day: 10, hour: 0, minute: 0))
+        let service = MedicationService(
+            context: context,
+            clock: clock,
+            deviceID: "dev-1",
+            calendarProvider: { Self.utcCalendar }
+        )
+
+        let med = try service.createMedication(
+            MedicationDraft(name: "Levothyroxine", doseAmount: 50, doseUnit: .mcg, schedule: .daily, timeMinutes: [480])
+        )
+
+        // Cycle 1: paused exactly at the 08:00 occurrence on June 12, resumed exactly at 08:00 on June 14.
+        clock.set(Self.makeDate(year: 2026, month: 6, day: 12, hour: 8, minute: 0))
+        _ = try service.pauseMedication(id: med.id)
+        clock.set(Self.makeDate(year: 2026, month: 6, day: 14, hour: 8, minute: 0))
+        _ = try service.resumeMedication(id: med.id)
+
+        // Cycle 2: paused one minute before 08:00 on June 15, resumed one minute after 08:00 on June 17.
+        clock.set(Self.makeDate(year: 2026, month: 6, day: 15, hour: 7, minute: 59))
+        _ = try service.pauseMedication(id: med.id)
+        clock.set(Self.makeDate(year: 2026, month: 6, day: 17, hour: 8, minute: 1))
+        let resumed = try service.resumeMedication(id: med.id)
+
+        let cycle1 = PausedPeriod(
+            start: Self.makeDate(year: 2026, month: 6, day: 12, hour: 8, minute: 0),
+            end: Self.makeDate(year: 2026, month: 6, day: 14, hour: 8, minute: 0)
+        )
+        let cycle2 = PausedPeriod(
+            start: Self.makeDate(year: 2026, month: 6, day: 15, hour: 7, minute: 59),
+            end: Self.makeDate(year: 2026, month: 6, day: 17, hour: 8, minute: 1)
+        )
+        #expect(resumed.pausedPeriods == [cycle1, cycle2])
+        #expect(resumed.snapshot.pausedPeriods == [cycle1, cycle2])
+
+        clock.set(Self.makeDate(year: 2026, month: 6, day: 20, hour: 12, minute: 0))
+
+        // Active days in Jun 10..20: 10, 11, 14 (resume boundary), 18, 19, 20 = 6 due.
+        // 12, 13, 15, 16, 17 fall in paused periods; logged doses inside them are excluded.
+        for (day, state) in [
+            (10, MedicationDoseState.taken),
+            (11, .skipped),
+            (14, .taken),
+            (18, .taken),
+            (13, .skipped),
+            (15, .taken),
+        ] {
+            try service.logDose(
+                medicationID: med.id,
+                dayKey: DayKey(year: 2026, month: 6, day: day),
+                timeMinutes: 480,
+                state: state,
+                reason: state == .skipped ? .forgot : nil
+            )
+        }
+
+        // 7-day window (Jun 14..20): 14, 18, 19, 20 due; 14 and 18 taken.
+        let weekly = try service.adherence(days: 7, medicationID: med.id)
+        #expect(weekly.due == 4)
+        #expect(weekly.taken == 2)
+        #expect(weekly.skipped == 0)
+        #expect(weekly.rate == 0.5)
+
+        // 30-day window includes Jun 10, 11 as well.
+        let monthly = try service.adherence(days: 30, medicationID: med.id)
+        #expect(monthly.due == 6)
+        #expect(monthly.taken == 3)
+        #expect(monthly.skipped == 1)
+        #expect(monthly.rate == 0.5)
+    }
+
+    @Test("Pause and resume are idempotent and update preserves pause state")
+    func pauseResumeIdempotency() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let clock = MutableClock(Self.makeDate(year: 2026, month: 6, day: 10, hour: 0, minute: 0))
+        let service = MedicationService(
+            context: context,
+            clock: clock,
+            deviceID: "dev-1",
+            calendarProvider: { Self.utcCalendar }
+        )
+        let med = try service.createMedication(
+            MedicationDraft(name: "Med", doseAmount: 10, doseUnit: .mg, schedule: .daily, timeMinutes: [480])
+        )
+
+        // Resume while active records nothing.
+        let activeResume = try service.resumeMedication(id: med.id)
+        #expect(activeResume.isActive)
+        #expect(activeResume.pausedAt == nil)
+        #expect(activeResume.pausedPeriods.isEmpty)
+
+        // Pausing twice keeps the first pausedAt.
+        let firstPause = Self.makeDate(year: 2026, month: 6, day: 11, hour: 9, minute: 0)
+        clock.set(firstPause)
+        _ = try service.pauseMedication(id: med.id)
+        clock.set(Self.makeDate(year: 2026, month: 6, day: 11, hour: 10, minute: 0))
+        let pausedAgain = try service.pauseMedication(id: med.id)
+        #expect(pausedAgain.pausedAt == firstPause)
+        #expect(pausedAgain.pausedPeriods.isEmpty)
+        #expect(!pausedAgain.isActive)
+
+        // Update while paused keeps the pause state.
+        let renamed = try service.updateMedication(
+            id: med.id,
+            MedicationDraft(name: "Renamed", doseAmount: 20, doseUnit: .mg, schedule: .daily, timeMinutes: [600])
+        )
+        #expect(renamed.pausedAt == firstPause)
+        #expect(!renamed.isActive)
+        #expect(renamed.pausedPeriods.isEmpty)
+
+        let resumeTime = Self.makeDate(year: 2026, month: 6, day: 12, hour: 9, minute: 0)
+        clock.set(resumeTime)
+        let resumed = try service.resumeMedication(id: med.id)
+        #expect(resumed.isActive)
+        #expect(resumed.pausedAt == nil)
+        #expect(resumed.pausedPeriods == [PausedPeriod(start: firstPause, end: resumeTime)])
+
+        // Second resume while active adds nothing.
+        clock.set(Self.makeDate(year: 2026, month: 6, day: 12, hour: 10, minute: 0))
+        let secondResume = try service.resumeMedication(id: med.id)
+        #expect(secondResume.pausedPeriods == [PausedPeriod(start: firstPause, end: resumeTime)])
+    }
+
+    @Test("Paused periods persist across on-disk reopen and keep adherence excluding paused days")
+    func pausedPeriodsPersistAcrossReopen() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("habito-inc6-qa-paused-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let storeURL = dir.appendingPathComponent("test.store")
+        let schema = Schema(HabitoSchemaV1.models + Inc6Schema.models)
+        let clock = MutableClock(Self.makeDate(year: 2026, month: 6, day: 10, hour: 0, minute: 0))
+        let pauseTime = Self.makeDate(year: 2026, month: 6, day: 12, hour: 8, minute: 0)
+        let resumeTime = Self.makeDate(year: 2026, month: 6, day: 15, hour: 8, minute: 0)
+        let medID: UUID
+
+        do {
+            let config = ModelConfiguration(schema: schema, url: storeURL)
+            let container = try ModelContainer(for: schema, configurations: [config])
+            let context = ModelContext(container)
+            let service = MedicationService(
+                context: context,
+                clock: clock,
+                deviceID: "dev-1",
+                calendarProvider: { Self.utcCalendar }
+            )
+            let med = try service.createMedication(
+                MedicationDraft(name: "Metformin", doseAmount: 500, doseUnit: .mg, schedule: .daily, timeMinutes: [480])
+            )
+            medID = med.id
+            clock.set(pauseTime)
+            _ = try service.pauseMedication(id: med.id)
+            clock.set(resumeTime)
+            _ = try service.resumeMedication(id: med.id)
+            clock.set(Self.makeDate(year: 2026, month: 6, day: 17, hour: 12, minute: 0))
+            for day in [10, 11, 16, 17] {
+                try service.logDose(
+                    medicationID: med.id,
+                    dayKey: DayKey(year: 2026, month: 6, day: day),
+                    timeMinutes: 480,
+                    state: .taken
+                )
+            }
+        }
+
+        let reopenedConfig = ModelConfiguration(schema: schema, url: storeURL)
+        let reopened = try ModelContainer(for: schema, configurations: [reopenedConfig])
+        let context = ModelContext(reopened)
+        let service = MedicationService(
+            context: context,
+            clock: clock,
+            deviceID: "dev-1",
+            calendarProvider: { Self.utcCalendar }
+        )
+
+        let med = try #require(try service.medication(id: medID))
+        let period = PausedPeriod(start: pauseTime, end: resumeTime)
+        #expect(med.pausedPeriods == [period])
+        #expect(med.snapshot.pausedPeriods == [period])
+
+        try service.logDose(
+            medicationID: medID,
+            dayKey: DayKey(year: 2026, month: 6, day: 15),
+            timeMinutes: 480,
+            state: .skipped,
+            reason: .forgot
+        )
+
+        // Jun 10, 11 active; 12, 13, 14 paused (the 08:00 dose on 12 sits at the pause
+        // moment and is excluded, matching adherenceMultiplePauseCyclesAndBoundaries);
+        // 15 (resume boundary), 16, 17 active = 5 due.
+        let summary = try service.adherence(days: 8, medicationID: medID)
+        #expect(summary.due == 5)
+        #expect(summary.taken == 4)
+        #expect(summary.skipped == 1)
+        #expect(abs((summary.rate ?? 0) - (4.0 / 5.0)) < 1e-9)
+    }
+
+    @Test("Overall adherence combines active, paused-history, and currently-paused medications")
+    func overallAdherencePausedMedications() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let clock = MutableClock(Self.makeDate(year: 2026, month: 6, day: 10, hour: 0, minute: 0))
+        let service = MedicationService(
+            context: context,
+            clock: clock,
+            deviceID: "dev-1",
+            calendarProvider: { Self.utcCalendar }
+        )
+
+        let medA = try service.createMedication(
+            MedicationDraft(name: "A", doseAmount: 1, doseUnit: .mg, schedule: .daily, timeMinutes: [480])
+        )
+        let medB = try service.createMedication(
+            MedicationDraft(name: "B", doseAmount: 1, doseUnit: .mg, schedule: .daily, timeMinutes: [480])
+        )
+        let medC = try service.createMedication(
+            MedicationDraft(name: "C", doseAmount: 1, doseUnit: .mg, schedule: .daily, timeMinutes: [480])
+        )
+
+        clock.set(Self.makeDate(year: 2026, month: 6, day: 12, hour: 8, minute: 0))
+        _ = try service.pauseMedication(id: medA.id)
+        clock.set(Self.makeDate(year: 2026, month: 6, day: 14, hour: 0, minute: 0))
+        _ = try service.pauseMedication(id: medC.id)
+        clock.set(Self.makeDate(year: 2026, month: 6, day: 15, hour: 0, minute: 0))
+        _ = try service.resumeMedication(id: medA.id)
+        clock.set(Self.makeDate(year: 2026, month: 6, day: 16, hour: 12, minute: 0))
+
+        for (med, days) in [(medA, [10]), (medB, [10, 16]), (medC, [10, 11])] {
+            for day in days {
+                try service.logDose(
+                    medicationID: med.id,
+                    dayKey: DayKey(year: 2026, month: 6, day: day),
+                    timeMinutes: 480,
+                    state: .taken
+                )
+            }
+        }
+
+        // A: Jun 10, 11, 15, 16 due = 4, taken 1.
+        let summaryA = try service.adherence(days: 7, medicationID: medA.id)
+        #expect(summaryA.due == 4)
+        #expect(summaryA.taken == 1)
+        // B: Jun 10..16 due = 7, taken 2.
+        let summaryB = try service.adherence(days: 7, medicationID: medB.id)
+        #expect(summaryB.due == 7)
+        #expect(summaryB.taken == 2)
+        // C: paused from Jun 14 00:00, so Jun 10..13 due = 4, taken 2.
+        let summaryC = try service.adherence(days: 7, medicationID: medC.id)
+        #expect(summaryC.due == 4)
+        #expect(summaryC.taken == 2)
+
+        let overall = try service.adherence(days: 7)
+        #expect(overall.medicationID == nil)
+        #expect(overall.days == 7)
+        #expect(overall.due == 15)
+        #expect(overall.taken == 5)
+        #expect(overall.skipped == 0)
+        #expect(abs((overall.rate ?? 0) - (5.0 / 15.0)) < 1e-9)
+
+        // The currently paused medication does not appear in today's dose list.
+        let dueToday = try service.dueDoses(on: DayKey(year: 2026, month: 6, day: 16))
+        #expect(dueToday.map(\.medication.name) == ["A", "B"])
+    }
+
+    @Test("Calendar markers cover tag-only, mood-only, and append entries, exclude pruned and other months")
+    func entryDayKeysEdgeCases() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let clock = MutableClock(Self.makeDate(year: 2026, month: 7, day: 2, hour: 12, minute: 0))
+        let journal = JournalService(
+            context: context,
+            clock: clock,
+            deviceID: "dev-1",
+            calendarProvider: { Self.utcCalendar }
+        )
+        let tag = try journal.createOrFetchTag(name: "Marker")
+
+        let tagOnlyDay = DayKey(year: 2026, month: 6, day: 1)
+        let bodyDay = DayKey(year: 2026, month: 6, day: 2)
+        let appendDay = DayKey(year: 2026, month: 6, day: 3)
+        let moodDay = DayKey(year: 2026, month: 6, day: 4)
+        let clearedDay = DayKey(year: 2026, month: 6, day: 5)
+        let prunedDay = DayKey(year: 2026, month: 6, day: 6)
+        let mayDay = DayKey(year: 2026, month: 5, day: 31)
+        let julyDay = DayKey(year: 2026, month: 7, day: 1)
+
+        try journal.saveEntry(dayKey: bodyDay, bodyMarkdown: "Body", tagIDs: [])
+        try journal.saveEntry(dayKey: tagOnlyDay, bodyMarkdown: "   ", tagIDs: [tag.id])
+        _ = try journal.appendText("Appended", on: appendDay)
+        _ = try journal.saveEntry(dayKey: moodDay, bodyMarkdown: "", tagIDs: [], mood: 4)
+        _ = try journal.saveEntry(dayKey: clearedDay, bodyMarkdown: "Temporary", tagIDs: [], mood: 2)
+        let cleared = try journal.saveEntry(
+            dayKey: clearedDay,
+            bodyMarkdown: "",
+            tagIDs: [],
+            mood: nil,
+            clearMoodIfNil: true
+        )
+        #expect(cleared == nil)
+        try journal.saveEntry(dayKey: prunedDay, bodyMarkdown: "", tagIDs: [tag.id])
+        try journal.saveEntry(dayKey: mayDay, bodyMarkdown: "May", tagIDs: [])
+        try journal.saveEntry(dayKey: julyDay, bodyMarkdown: "July", tagIDs: [])
+
+        #expect(try journal.entryDayKeys(year: 2026, month: 6) == [tagOnlyDay, bodyDay, appendDay, moodDay, prunedDay])
+
+        try journal.deleteTag(id: tag.id)
+        #expect(try journal.entryDayKeys(year: 2026, month: 6) == [bodyDay, appendDay, moodDay])
+        #expect(try journal.entryDayKeys(year: 2026, month: 5) == [mayDay])
+        #expect(try journal.entryDayKeys(year: 2026, month: 7) == [julyDay])
+        #expect(try journal.entryDayKeys(year: 2026, month: 0).isEmpty)
+        #expect(try journal.entryDayKeys(year: 2026, month: 13).isEmpty)
+        #expect(try journal.entryDayKeys(year: 0, month: 6).isEmpty)
+        #expect(try journal.entryDayKeys(year: 10_000, month: 6).isEmpty)
+        #expect(try journal.entryDayKeys(year: 2026, month: 8).isEmpty)
+    }
+
+    @Test("Deleting one of several tags keeps the entry until the last tag goes, then prunes only empty entries")
+    func deleteMultipleTagsPruneRules() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let clock = MutableClock(Self.makeDate(year: 2026, month: 7, day: 2, hour: 12, minute: 0))
+        let bodyService = BodyService(
+            context: context,
+            clock: clock,
+            deviceID: "dev-1",
+            calendarProvider: { Self.utcCalendar }
+        )
+        let journal = JournalService(
+            context: context,
+            bodyService: bodyService,
+            clock: clock,
+            deviceID: "dev-1",
+            calendarProvider: { Self.utcCalendar }
+        )
+        let tagA = try journal.createOrFetchTag(name: "Alpha")
+        let tagB = try journal.createOrFetchTag(name: "Beta")
+
+        let multiEmptyDay = DayKey(year: 2026, month: 6, day: 10)
+        let multiMoodDay = DayKey(year: 2026, month: 6, day: 11)
+        let multiBodyDay = DayKey(year: 2026, month: 6, day: 12)
+        let singleMoodDay = DayKey(year: 2026, month: 6, day: 13)
+        let singleEmptyDay = DayKey(year: 2026, month: 6, day: 14)
+
+        try journal.saveEntry(dayKey: multiEmptyDay, bodyMarkdown: "", tagIDs: [tagA.id, tagB.id])
+        _ = try journal.saveEntry(dayKey: multiMoodDay, bodyMarkdown: "", tagIDs: [tagA.id, tagB.id], mood: 3)
+        try journal.saveEntry(dayKey: multiBodyDay, bodyMarkdown: "Kept", tagIDs: [tagA.id, tagB.id])
+        _ = try journal.saveEntry(dayKey: singleMoodDay, bodyMarkdown: "  ", tagIDs: [tagA.id], mood: 5)
+        _ = try journal.saveEntry(dayKey: singleEmptyDay, bodyMarkdown: "  ", tagIDs: [tagA.id])
+
+        // Deleting an unknown tag leaves everything untouched.
+        try journal.deleteTag(id: UUID())
+        #expect(Set(try journal.allTags().map(\.id)) == [tagA.id, tagB.id])
+        #expect(try journal.entryDayKeys(year: 2026, month: 6).count == 5)
+
+        try journal.deleteTag(id: tagA.id)
+        #expect(try journal.entry(on: singleEmptyDay) == nil)
+        #expect(try journal.entry(on: singleMoodDay)?.tagIDs.isEmpty == true)
+        #expect(try journal.entry(on: singleMoodDay)?.bodyMarkdown == "")
+        #expect(try bodyService.metric(kind: .mood, on: singleMoodDay)?.value == 5)
+        #expect(try journal.entry(on: multiEmptyDay)?.tagIDs == [tagB.id])
+        #expect(try journal.entry(on: multiMoodDay)?.tagIDs == [tagB.id])
+        #expect(try journal.entry(on: multiBodyDay)?.tagIDs == [tagB.id])
+        #expect(try journal.entryDayKeys(year: 2026, month: 6) == [multiEmptyDay, multiMoodDay, multiBodyDay, singleMoodDay])
+        #expect(Set(try journal.searchEntries(query: "").map(\.dayKey)) == [multiEmptyDay, multiMoodDay, multiBodyDay, singleMoodDay])
+
+        try journal.deleteTag(id: tagB.id)
+        #expect(try journal.entry(on: multiEmptyDay) == nil)
+        #expect(try journal.entry(on: multiMoodDay)?.tagIDs.isEmpty == true)
+        #expect(try journal.entry(on: multiMoodDay)?.bodyMarkdown == "")
+        #expect(try journal.entry(on: multiBodyDay)?.tagIDs.isEmpty == true)
+        #expect(try journal.entry(on: multiBodyDay)?.bodyMarkdown == "Kept")
+        #expect(try journal.entry(on: singleMoodDay)?.tagIDs.isEmpty == true)
+        #expect(try journal.entryDayKeys(year: 2026, month: 6) == [multiMoodDay, multiBodyDay, singleMoodDay])
+        #expect(try journal.allTags().isEmpty)
+    }
+
+    @Test("Clearing tags via saveEntry prunes empty entries, keeps mood/body, and later saves resurrect")
+    func saveEntryPruneAndResurrect() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let clock = MutableClock(Self.fixedNow)
+        let bodyService = BodyService(
+            context: context,
+            clock: clock,
+            deviceID: "dev-1",
+            calendarProvider: { Self.utcCalendar }
+        )
+        let journal = JournalService(
+            context: context,
+            bodyService: bodyService,
+            clock: clock,
+            deviceID: "dev-1",
+            calendarProvider: { Self.utcCalendar }
+        )
+        let tag = try journal.createOrFetchTag(name: "Temp")
+        let tagDay = DayKey(year: 2026, month: 6, day: 10)
+        let bodyDay = DayKey(year: 2026, month: 6, day: 11)
+        let moodDay = DayKey(year: 2026, month: 6, day: 12)
+        let emptyDay = DayKey(year: 2026, month: 6, day: 13)
+
+        // Tag-only entry is pruned when tags are cleared with no body or mood.
+        try journal.saveEntry(dayKey: tagDay, bodyMarkdown: "  ", tagIDs: [tag.id])
+        #expect(try journal.entry(on: tagDay) != nil)
+        let pruned = try journal.saveEntry(dayKey: tagDay, bodyMarkdown: "", tagIDs: [], mood: nil, clearMoodIfNil: true)
+        #expect(pruned == nil)
+        #expect(try journal.entry(on: tagDay) == nil)
+        #expect(try journal.entryDayKeys(year: 2026, month: 6).contains(tagDay) == false)
+
+        // A later save resurrects the same deterministic ID.
+        let resurrected = try journal.saveEntry(dayKey: tagDay, bodyMarkdown: "Back again", tagIDs: [])
+        #expect(resurrected?.id == JournalEntry.deterministicID(dayKey: tagDay))
+        #expect(try journal.entry(on: tagDay)?.bodyMarkdown == "Back again")
+
+        // Empty save on a day with no entry creates nothing.
+        let emptySaved = try journal.saveEntry(dayKey: emptyDay, bodyMarkdown: "", tagIDs: [])
+        #expect(emptySaved == nil)
+        #expect(try journal.entry(on: emptyDay) == nil)
+
+        // Clearing body and tags on an entry without mood prunes it.
+        try journal.saveEntry(dayKey: bodyDay, bodyMarkdown: "Some body", tagIDs: [tag.id])
+        let clearedBody = try journal.saveEntry(dayKey: bodyDay, bodyMarkdown: "", tagIDs: [], mood: nil, clearMoodIfNil: true)
+        #expect(clearedBody == nil)
+        #expect(try journal.entry(on: bodyDay) == nil)
+
+        // Clearing body and tags but keeping mood preserves the entry and mood.
+        _ = try journal.saveEntry(dayKey: moodDay, bodyMarkdown: "Mood day", tagIDs: [tag.id], mood: 4)
+        let kept = try journal.saveEntry(dayKey: moodDay, bodyMarkdown: "", tagIDs: [], mood: nil, clearMoodIfNil: false)
+        #expect(kept != nil)
+        #expect(try journal.entry(on: moodDay)?.tagIDs.isEmpty == true)
+        #expect(try journal.entry(on: moodDay)?.bodyMarkdown == "")
+        #expect(try bodyService.metric(kind: .mood, on: moodDay)?.value == 4)
+        #expect(try journal.entryDayKeys(year: 2026, month: 6) == [tagDay, moodDay])
+
+        // Clearing mood afterwards removes the entry.
+        let removed = try journal.saveEntry(dayKey: moodDay, bodyMarkdown: "", tagIDs: [], mood: nil, clearMoodIfNil: true)
+        #expect(removed == nil)
+        #expect(try journal.entry(on: moodDay) == nil)
+        #expect(try bodyService.metric(kind: .mood, on: moodDay) == nil)
+        #expect(try journal.entryDayKeys(year: 2026, month: 6) == [tagDay])
+    }
+
+    @Test("JournalValidator boolean helpers match throwing validators at every boundary")
+    func journalValidatorHelperBoundaries() {
+        let bodyAtLimit = String(repeating: "😀", count: JournalValidator.bodyMaxLength)
+        let bodyOverLimit = String(repeating: "😀", count: JournalValidator.bodyMaxLength + 1)
+        #expect(JournalValidator.isValidBody(bodyAtLimit))
+        #expect(!JournalValidator.isValidBody(bodyOverLimit))
+
+        for valid in ["", "   ", "\n\n", "line1\nline2", "line1\r\nline2", "a" + String(repeating: "b", count: 19_999)] {
+            #expect(JournalValidator.isValidBody(valid))
+        }
+        #expect(!JournalValidator.isValidBody("a" + String(repeating: "b", count: 20_000)))
+        #expect(!JournalValidator.isValidBody("a\rb"))
+        for scalar in UInt32(0)...UInt32(9) {
+            #expect(!JournalValidator.isValidBody("a" + String(Character(UnicodeScalar(scalar)!)) + "b"))
+        }
+        for invalid in ["bad\u{001F}", "bad\u{007F}", "bad\u{0085}", "bad\u{FEFF}"] {
+            #expect(!JournalValidator.isValidBody(invalid))
+        }
+        for scalar: UInt32 in [0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069] {
+            #expect(!JournalValidator.isValidBody("a" + String(Character(UnicodeScalar(scalar)!)) + "b"))
+        }
+
+        let tag24 = String(repeating: "é", count: JournalValidator.tagNameMaxLength)
+        let tag25 = String(repeating: "é", count: JournalValidator.tagNameMaxLength + 1)
+        #expect(JournalValidator.isValidTagName("Work"))
+        #expect(JournalValidator.isValidTagName("Café"))
+        #expect(JournalValidator.isValidTagName(" 🌞 "))
+        #expect(JournalValidator.isValidTagName(" " + tag24 + " "))
+        #expect(!JournalValidator.isValidTagName(tag25))
+        for invalid in ["", "   ", "\n", "a\nb", "a\tb", "a\u{0000}b", "a\u{FEFF}b", "a\u{202E}b"] {
+            #expect(!JournalValidator.isValidTagName(invalid))
+        }
+
+        let bodies = ["", "   ", "ok", "bad\u{0007}", String(repeating: "a", count: 20_000), String(repeating: "a", count: 20_001)]
+        for body in bodies {
+            #expect(JournalValidator.isValidBody(body) == ((try? JournalValidator.validateBody(body)) != nil))
+        }
+        let tags = ["", " ", "ok", "Café", String(repeating: "t", count: 24), String(repeating: "t", count: 25), "bad\u{0007}"]
+        for tag in tags {
+            #expect(JournalValidator.isValidTagName(tag) == ((try? JournalValidator.validateTagName(tag)) != nil))
+        }
+    }
+
+    @Test("Export and import preserve paused periods and paused-day adherence")
+    func exportImportPreservesPausedPeriods() throws {
+        let sourceContainer = try HabitoStore.makeContainer(
+            appGroupID: "group.test.inc6qa.\(UUID().uuidString)",
+            inMemory: true
+        ).container
+        let sourceCtx = ModelContext(sourceContainer)
+        let clock = MutableClock(Self.makeDate(year: 2026, month: 6, day: 10, hour: 0, minute: 0))
+        let sourceService = MedicationService(
+            context: sourceCtx,
+            clock: clock,
+            deviceID: "device-a",
+            calendarProvider: { Self.utcCalendar }
+        )
+
+        let med = try sourceService.createMedication(
+            MedicationDraft(name: "Metformin", doseAmount: 500, doseUnit: .mg, schedule: .daily, timeMinutes: [480])
+        )
+        let pauseTime = Self.makeDate(year: 2026, month: 6, day: 12, hour: 8, minute: 0)
+        let resumeTime = Self.makeDate(year: 2026, month: 6, day: 15, hour: 8, minute: 0)
+        clock.set(pauseTime)
+        _ = try sourceService.pauseMedication(id: med.id)
+        clock.set(resumeTime)
+        _ = try sourceService.resumeMedication(id: med.id)
+        clock.set(Self.makeDate(year: 2026, month: 6, day: 17, hour: 12, minute: 0))
+        for day in [10, 11, 16, 17] {
+            try sourceService.logDose(
+                medicationID: med.id,
+                dayKey: DayKey(year: 2026, month: 6, day: day),
+                timeMinutes: 480,
+                state: .taken
+            )
+        }
+        try sourceService.logDose(
+            medicationID: med.id,
+            dayKey: DayKey(year: 2026, month: 6, day: 15),
+            timeMinutes: 480,
+            state: .skipped,
+            reason: .forgot
+        )
+
+        let exportTime = Self.makeDate(year: 2026, month: 6, day: 17, hour: 13, minute: 0)
+        let data = try ExportArchiveService.exportData(from: sourceCtx, appVersion: "1.0.0 (1)", now: exportTime)
+
+        let destContainer = try HabitoStore.makeContainer(
+            appGroupID: "group.test.inc6qa.\(UUID().uuidString)",
+            inMemory: true
+        ).container
+        let destCtx = ModelContext(destContainer)
+        _ = try ExportArchiveService.importArchive(
+            data: data,
+            mode: .replace,
+            into: destCtx,
+            deviceID: "device-b",
+            now: exportTime.addingTimeInterval(60)
+        )
+
+        let destService = MedicationService(
+            context: destCtx,
+            clock: clock,
+            deviceID: "device-b",
+            calendarProvider: { Self.utcCalendar }
+        )
+        let imported = try #require(try destService.medication(id: med.id))
+        let period = PausedPeriod(start: pauseTime, end: resumeTime)
+        #expect(imported.pausedPeriods == [period])
+        #expect(imported.snapshot.pausedPeriods == [period])
+
+        let summary = try destService.adherence(days: 8, medicationID: med.id)
+        #expect(summary.due == 5)
+        #expect(summary.taken == 4)
+        #expect(summary.skipped == 1)
+    }
+
+    // MARK: - Payload Hardening & Store Migration
+
+    @Test("MedicationPayload decodes legacy records without pausedPeriods and validates paused periods")
+    func medicationPayloadLegacyDecodeAndPausedPeriodValidation() throws {
+        let legacyJSON = """
+        {
+          "name": "Magnesium",
+          "doseAmount": 200,
+          "doseUnitRaw": "mg",
+          "scheduleRaw": "daily",
+          "weekdays": [],
+          "timeMinutes": [540],
+          "notes": null,
+          "isActive": true,
+          "pausedAt": null,
+          "createdAt": "2026-06-10T00:00:00.000Z"
+        }
+        """
+        let decoded = try SyncDateCodec.makeDecoder().decode(
+            MedicationPayload.self,
+            from: Data(legacyJSON.utf8)
+        )
+        #expect(decoded.pausedPeriods.isEmpty)
+        #expect(try decoded.validated().pausedPeriods.isEmpty)
+
+        let start = Self.makeDate(year: 2026, month: 6, day: 12, hour: 8, minute: 0)
+        let end = Self.makeDate(year: 2026, month: 6, day: 15, hour: 8, minute: 0)
+        func payload(periods: [PausedPeriod]) -> MedicationPayload {
+            MedicationPayload(
+                name: "Magnesium",
+                doseAmount: 200,
+                doseUnitRaw: MedicationDoseUnit.mg.rawValue,
+                scheduleRaw: MedicationSchedule.daily.rawValue,
+                weekdays: [],
+                timeMinutes: [540],
+                notes: nil,
+                isActive: true,
+                pausedAt: nil,
+                pausedPeriods: periods,
+                createdAt: start
+            )
+        }
+
+        let valid = payload(periods: [PausedPeriod(start: start, end: end)])
+        #expect(try valid.validated().pausedPeriods == [PausedPeriod(start: start, end: end)])
+
+        #expect(throws: Inc6PayloadError.invalidPausedPeriods) {
+            try payload(periods: [PausedPeriod(start: end, end: start)]).validated()
+        }
+        #expect(throws: Inc6PayloadError.invalidPausedPeriods) {
+            try payload(periods: Array(repeating: PausedPeriod(start: start, end: end), count: 401)).validated()
+        }
+        #expect(try payload(periods: Array(repeating: PausedPeriod(start: start, end: end), count: 400))
+            .validated().pausedPeriods.count == 400)
+    }
+
+    @Test("An existing on-disk store without pausedPeriods migrates and keeps its medications")
+    func legacyStoreWithoutPausedPeriodsMigrates() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("habito-inc6-legacy-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let storeURL = dir.appendingPathComponent("legacy.store")
+        let medicationID = UUID()
+        let createdAt = Self.makeDate(year: 2026, month: 6, day: 10, hour: 0, minute: 0)
+        let legacySchema = Schema([LegacyMedicationStoreSchema.Medication.self])
+        do {
+            let configuration = ModelConfiguration(
+                "Habito",
+                schema: legacySchema,
+                url: storeURL,
+                cloudKitDatabase: .none
+            )
+            let container = try ModelContainer(for: legacySchema, configurations: [configuration])
+            let context = ModelContext(container)
+            context.insert(
+                LegacyMedicationStoreSchema.Medication(
+                    id: medicationID,
+                    name: "Legacy Med",
+                    doseAmount: 50,
+                    doseUnitRaw: MedicationDoseUnit.mg.rawValue,
+                    scheduleRaw: MedicationSchedule.daily.rawValue,
+                    weekdays: [],
+                    timeMinutes: [480],
+                    notes: nil,
+                    isActive: true,
+                    pausedAt: nil,
+                    createdAt: createdAt,
+                    updatedAt: createdAt,
+                    deletedAt: nil,
+                    isDirty: false,
+                    modifiedByDeviceID: "legacy-device"
+                )
+            )
+            try context.save()
+        }
+
+        let reopened = try HabitoStore.makeContainer(
+            appGroupID: "group.test.inc6legacy.\(UUID().uuidString)",
+            storeURL: storeURL
+        )
+        let context = ModelContext(reopened.container)
+        let service = MedicationService(
+            context: context,
+            clock: MutableClock(createdAt),
+            deviceID: "dev-1",
+            calendarProvider: { Self.utcCalendar }
+        )
+        let medication = try #require(try service.medication(id: medicationID))
+        #expect(medication.name == "Legacy Med")
+        #expect(medication.pausedPeriods.isEmpty)
+        #expect(medication.snapshot.pausedPeriods.isEmpty)
+    }
+}
+
+/// The `Medication` entity as stored before `pausedPeriods` existed. The nested
+/// class name matches the entity name so SwiftData migrates the legacy store in place.
+private enum LegacyMedicationStoreSchema {
+    @Model
+    final class Medication {
+        var id: UUID
+        var name: String
+        var doseAmount: Double
+        var doseUnitRaw: String
+        var scheduleRaw: String
+        var weekdays: [Int]
+        var timeMinutes: [Int]
+        var notes: String?
+        var isActive: Bool
+        var pausedAt: Date?
+        var createdAt: Date
+        var updatedAt: Date
+        var deletedAt: Date?
+        var isDirty: Bool
+        var modifiedByDeviceID: String
+
+        init(
+            id: UUID,
+            name: String,
+            doseAmount: Double,
+            doseUnitRaw: String,
+            scheduleRaw: String,
+            weekdays: [Int],
+            timeMinutes: [Int],
+            notes: String?,
+            isActive: Bool,
+            pausedAt: Date?,
+            createdAt: Date,
+            updatedAt: Date,
+            deletedAt: Date?,
+            isDirty: Bool,
+            modifiedByDeviceID: String
+        ) {
+            self.id = id
+            self.name = name
+            self.doseAmount = doseAmount
+            self.doseUnitRaw = doseUnitRaw
+            self.scheduleRaw = scheduleRaw
+            self.weekdays = weekdays
+            self.timeMinutes = timeMinutes
+            self.notes = notes
+            self.isActive = isActive
+            self.pausedAt = pausedAt
+            self.createdAt = createdAt
+            self.updatedAt = updatedAt
+            self.deletedAt = deletedAt
+            self.isDirty = isDirty
+            self.modifiedByDeviceID = modifiedByDeviceID
+        }
+    }
 }
 
 private final class MutableClock: Clock, @unchecked Sendable {

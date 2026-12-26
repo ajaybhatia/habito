@@ -84,6 +84,11 @@ nonisolated enum MedicationDoseStatus: String, CaseIterable, Codable, Sendable, 
     var id: String { rawValue }
 }
 
+nonisolated struct PausedPeriod: Codable, Equatable, Sendable {
+    let start: Date
+    let end: Date
+}
+
 // MARK: - Models
 
 @Model
@@ -100,6 +105,9 @@ final class Medication: SyncRecord {
     var notes: String?
     var isActive: Bool
     var pausedAt: Date?
+    // Default at the declaration, not only in init: SwiftData's lightweight
+    // migration needs the default to add this attribute to existing stores.
+    var pausedPeriods: [PausedPeriod] = []
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date?
@@ -117,6 +125,7 @@ final class Medication: SyncRecord {
         notes: String? = nil,
         isActive: Bool = true,
         pausedAt: Date? = nil,
+        pausedPeriods: [PausedPeriod] = [],
         createdAt: Date,
         updatedAt: Date,
         deletedAt: Date? = nil,
@@ -133,6 +142,7 @@ final class Medication: SyncRecord {
         self.notes = notes
         self.isActive = isActive
         self.pausedAt = pausedAt
+        self.pausedPeriods = pausedPeriods
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.deletedAt = deletedAt
@@ -169,6 +179,7 @@ final class Medication: SyncRecord {
             notes: notes,
             isActive: isActive,
             pausedAt: pausedAt,
+            pausedPeriods: pausedPeriods,
             createdAt: createdAt,
             updatedAt: updatedAt,
             deletedAt: deletedAt,
@@ -388,11 +399,48 @@ nonisolated struct MedicationSnapshot: Sendable, Equatable, Identifiable {
     let notes: String?
     let isActive: Bool
     let pausedAt: Date?
+    let pausedPeriods: [PausedPeriod]
     let createdAt: Date
     let updatedAt: Date
     let deletedAt: Date?
     let isDirty: Bool
     let modifiedByDeviceID: String
+
+    init(
+        id: UUID,
+        name: String,
+        doseAmount: Double,
+        doseUnit: MedicationDoseUnit,
+        schedule: MedicationSchedule,
+        weekdays: [Int],
+        timeMinutes: [Int],
+        notes: String?,
+        isActive: Bool,
+        pausedAt: Date?,
+        pausedPeriods: [PausedPeriod] = [],
+        createdAt: Date,
+        updatedAt: Date,
+        deletedAt: Date?,
+        isDirty: Bool,
+        modifiedByDeviceID: String
+    ) {
+        self.id = id
+        self.name = name
+        self.doseAmount = doseAmount
+        self.doseUnit = doseUnit
+        self.schedule = schedule
+        self.weekdays = weekdays
+        self.timeMinutes = timeMinutes
+        self.notes = notes
+        self.isActive = isActive
+        self.pausedAt = pausedAt
+        self.pausedPeriods = pausedPeriods
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.deletedAt = deletedAt
+        self.isDirty = isDirty
+        self.modifiedByDeviceID = modifiedByDeviceID
+    }
 
     func isScheduled(on dayKey: DayKey, calendar: Calendar = DayKey.isoCalendar()) -> Bool {
         switch schedule {
@@ -489,7 +537,12 @@ private nonisolated enum Inc6TextValidation {
         let normalizedLineEndings = allowNewlines
             ? raw.replacingOccurrences(of: "\r\n", with: "\n")
             : raw
-        let trimmed = normalizedLineEndings.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Trim whitespace and line endings, but not NEL (U+0085): it is a newline
+        // per CharacterSet.newlines yet a control character the scalar check rejects,
+        // so trimming it would silently accept a value the validator must refuse.
+        let trimSet = CharacterSet.whitespacesAndNewlines
+            .subtracting(CharacterSet(charactersIn: "\u{0085}"))
+        let trimmed = normalizedLineEndings.trimmingCharacters(in: trimSet)
         if trimmed.isEmpty {
             return allowEmpty ? .success("") : .failure(.empty)
         }
@@ -782,5 +835,13 @@ nonisolated enum JournalValidator {
         guard dayKey <= today else {
             throw JournalValidationError.futureDate
         }
+    }
+
+    static func isValidBody(_ raw: String) -> Bool {
+        (try? validateBody(raw)) != nil
+    }
+
+    static func isValidTagName(_ raw: String) -> Bool {
+        (try? validateTagName(raw)) != nil
     }
 }

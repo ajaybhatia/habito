@@ -70,12 +70,20 @@ final class JournalService {
 
         let hasMood = (try bodyService.metric(kind: .mood, on: dayKey)) != nil
 
-        if validatedBody.isEmpty && uniqueTagIDs.isEmpty && !hasMood {
-            if let existing = try entry(on: dayKey) {
-                StoreHelpers.softDelete(existing, at: now, deviceID: deviceID)
+        let existing = try entry(on: dayKey)
+        if validatedBody.isEmpty && uniqueTagIDs.isEmpty {
+            if let existing,
+               try pruneIfEmpty(
+                   existing,
+                   bodyMarkdown: validatedBody,
+                   tagIDs: uniqueTagIDs,
+                   at: now
+               ) {
                 try StoreHelpers.saveOrRollback(context)
+                return nil
+            } else if existing == nil, !hasMood {
+                return nil
             }
-            return nil
         }
 
         return try upsertEntry(
@@ -164,7 +172,17 @@ final class JournalService {
         )
         let entries = try context.fetch(entryDescriptor)
         for entry in entries where entry.tagIDs.contains(id) {
-            entry.tagIDs.removeAll { $0 == id }
+            var remaining = entry.tagIDs
+            remaining.removeAll { $0 == id }
+            if try pruneIfEmpty(
+                entry,
+                bodyMarkdown: entry.bodyMarkdown,
+                tagIDs: remaining,
+                at: now
+            ) {
+                continue
+            }
+            entry.tagIDs = remaining
             StoreHelpers.stamp(entry, at: now, deviceID: deviceID)
         }
         try StoreHelpers.saveOrRollback(context)
@@ -248,15 +266,31 @@ final class JournalService {
         let entries = try context.fetch(descriptor)
         var days: Set<DayKey> = []
         for entry in entries {
-            let hasBody = !entry.bodyMarkdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            let hasTags = !entry.tagIDs.isEmpty
-            guard hasBody || hasTags, let dayKey = DayKey(rawValue: entry.dayKey) else { continue }
+            guard let dayKey = DayKey(rawValue: entry.dayKey) else { continue }
             days.insert(dayKey)
         }
         return days
     }
 
     // MARK: - Helpers
+
+    private func pruneIfEmpty(
+        _ entry: JournalEntry,
+        bodyMarkdown: String,
+        tagIDs: [UUID],
+        at now: Date
+    ) throws -> Bool {
+        let hasBody = !bodyMarkdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard !hasBody, tagIDs.isEmpty, let dayKey = DayKey(rawValue: entry.dayKey) else {
+            return false
+        }
+        let hasMood = try bodyService.metric(kind: .mood, on: dayKey) != nil
+        guard !hasMood else { return false }
+        entry.bodyMarkdown = bodyMarkdown
+        entry.tagIDs = tagIDs
+        StoreHelpers.softDelete(entry, at: now, deviceID: deviceID)
+        return true
+    }
 
     private func validateDateAndNow(_ dayKey: DayKey) throws -> Date {
         let now = clock.now()

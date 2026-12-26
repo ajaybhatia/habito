@@ -346,7 +346,39 @@ nonisolated struct MedicationPayload: Codable, Equatable, Sendable {
     let notes: String?
     let isActive: Bool
     let pausedAt: Date?
+    let pausedPeriods: [PausedPeriod]
     let createdAt: Date
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case doseAmount
+        case doseUnitRaw
+        case scheduleRaw
+        case weekdays
+        case timeMinutes
+        case notes
+        case isActive
+        case pausedAt
+        case pausedPeriods
+        case createdAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            name: try container.decode(String.self, forKey: .name),
+            doseAmount: try container.decode(Double.self, forKey: .doseAmount),
+            doseUnitRaw: try container.decode(String.self, forKey: .doseUnitRaw),
+            scheduleRaw: try container.decode(String.self, forKey: .scheduleRaw),
+            weekdays: try container.decode([Int].self, forKey: .weekdays),
+            timeMinutes: try container.decode([Int].self, forKey: .timeMinutes),
+            notes: try container.decodeIfPresent(String.self, forKey: .notes),
+            isActive: try container.decode(Bool.self, forKey: .isActive),
+            pausedAt: try container.decodeIfPresent(Date.self, forKey: .pausedAt),
+            pausedPeriods: try container.decodeIfPresent([PausedPeriod].self, forKey: .pausedPeriods) ?? [],
+            createdAt: try container.decode(Date.self, forKey: .createdAt)
+        )
+    }
 
     init(
         name: String,
@@ -358,6 +390,7 @@ nonisolated struct MedicationPayload: Codable, Equatable, Sendable {
         notes: String? = nil,
         isActive: Bool = true,
         pausedAt: Date? = nil,
+        pausedPeriods: [PausedPeriod] = [],
         createdAt: Date
     ) {
         self.name = name
@@ -369,6 +402,7 @@ nonisolated struct MedicationPayload: Codable, Equatable, Sendable {
         self.notes = notes
         self.isActive = isActive
         self.pausedAt = pausedAt
+        self.pausedPeriods = pausedPeriods
         self.createdAt = createdAt
     }
 }
@@ -436,6 +470,7 @@ nonisolated enum Inc6PayloadError: Error, Equatable, Sendable, LocalizedError {
     case invalidSchedule
     case invalidDoseState
     case invalidSkipReason
+    case invalidPausedPeriods
 
     var errorDescription: String? {
         switch self {
@@ -449,6 +484,8 @@ nonisolated enum Inc6PayloadError: Error, Equatable, Sendable, LocalizedError {
             "Medication dose state is not valid."
         case .invalidSkipReason:
             "Medication skip reason is not valid."
+        case .invalidPausedPeriods:
+            "Medication paused periods are not valid."
         }
     }
 }
@@ -600,6 +637,10 @@ nonisolated extension MedicationPayload {
                 notes: notes
             )
         )
+        guard pausedPeriods.count <= 400,
+              pausedPeriods.allSatisfy({ $0.start <= $0.end }) else {
+            throw Inc6PayloadError.invalidPausedPeriods
+        }
         return MedicationPayload(
             name: draft.name,
             doseAmount: draft.doseAmount,
@@ -610,6 +651,7 @@ nonisolated extension MedicationPayload {
             notes: draft.notes,
             isActive: isActive,
             pausedAt: pausedAt,
+            pausedPeriods: pausedPeriods,
             createdAt: createdAt
         )
     }
@@ -1610,6 +1652,7 @@ nonisolated extension MedicationPayload {
             notes: model.notes,
             isActive: model.isActive,
             pausedAt: model.pausedAt,
+            pausedPeriods: model.pausedPeriods,
             createdAt: model.createdAt
         )
     }
@@ -1632,6 +1675,7 @@ nonisolated extension MedicationPayload {
             notes: notes,
             isActive: isActive,
             pausedAt: pausedAt,
+            pausedPeriods: pausedPeriods,
             createdAt: createdAt,
             updatedAt: updatedAt,
             deletedAt: deletedAt,
@@ -1656,6 +1700,7 @@ nonisolated extension MedicationPayload {
         model.notes = notes
         model.isActive = isActive
         model.pausedAt = pausedAt
+        model.pausedPeriods = pausedPeriods
         model.createdAt = createdAt
         model.updatedAt = updatedAt
         model.deletedAt = deletedAt
