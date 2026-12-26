@@ -4,6 +4,7 @@ struct SignInMergeSheet: View {
     let prompt: MergePrompt
 
     @Environment(AccountSyncCoordinator.self) private var coordinator
+    @Environment(RemindersCoordinator.self) private var reminders
 
     private var summaryText: String {
         let noun = prompt.localCount == 1 ? "item" : "items"
@@ -46,6 +47,7 @@ struct SignInMergeSheet: View {
                     if prompt.isDifferentAccount {
                         Button(role: .destructive) {
                             coordinator.resolveMerge(choice: .discardLocal)
+                            Task { await reminders.reconcile() }
                         } label: {
                             Text("Discard Local Data")
                                 .foregroundStyle(Color(.habitCoral))
@@ -78,5 +80,13 @@ struct SignInMergeSheet: View {
     if let store = try? HabitoStore.makeContainer(appGroupID: AppEnvironment.defaultAppGroupID, inMemory: true) {
         SignInMergeSheet(prompt: MergePrompt(localCount: 12, isDifferentAccount: true))
             .environment(AccountSyncCoordinator(environment: AppEnvironment(), modelContainer: store.container))
+            .environment(
+                RemindersCoordinator(
+                    modelContainer: store.container,
+                    settingsStore: ReminderSettingsStore(defaults: .standard),
+                    deviceID: "preview",
+                    notificationCenter: InMemoryNotificationCenter()
+                )
+            )
     }
 }

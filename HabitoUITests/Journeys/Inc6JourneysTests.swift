@@ -19,13 +19,18 @@ nonisolated final class Inc6JourneysTests: XCTestCase {
         XCTAssertTrue(nextDayButton.waitForExistence(timeout: JourneyHelpers.defaultTimeout), "Expected medications.date.next")
         XCTAssertFalse(nextDayButton.isEnabled, "Next day button must be disabled on Today")
 
-        // Create a daily medication with two early times (00:05 and 00:10) so both are due right now.
+        // Create a daily medication with two times at or before the current minute so both are due right now.
+        let calendar = Calendar.current
+        let now = Date()
+        let nowMinutes = calendar.component(.hour, from: now) * 60 + calendar.component(.minute, from: now)
+        let earlierTime = max(0, nowMinutes - 1)
+        let latestTime = nowMinutes
         createMedication(
             name: "Vitamin D",
             amount: "1000",
             unit: "IU",
             schedule: "Daily",
-            times: [(0, 5), (0, 10)],
+            times: [(earlierTime / 60, earlierTime % 60), (latestTime / 60, latestTime % 60)],
             in: app
         )
 
@@ -383,6 +388,93 @@ nonisolated final class Inc6JourneysTests: XCTestCase {
 
         JourneyHelpers.attachScreenshot(of: app, named: "inc6-journal-calendar", to: self)
         app.buttons["Close"].tap()
+    }
+
+    // MARK: - J5 Journal unsaved draft guard on day switch
+
+    @MainActor
+    func testInc6_journalUnsavedDraftGuardOnDaySwitch() {
+        let app = JourneyHelpers.launchApp(arguments: [JourneyLaunch.resetFlag])
+        JourneyHelpers.openSection("Journal", in: app)
+        XCTAssertTrue(JourneyHelpers.element("journal.view", in: app).waitForExistence(timeout: JourneyHelpers.defaultTimeout))
+
+        let editor = JourneyHelpers.element("journal.editor.text", in: app)
+        XCTAssertTrue(editor.waitForExistence(timeout: 3), "Expected journal.editor.text")
+        editor.tap()
+        editor.typeText("Unsaved draft")
+
+        let prevButton = JourneyHelpers.element("journal.date.prev", in: app)
+        XCTAssertTrue(prevButton.waitForExistence(timeout: 3), "Expected journal.date.prev")
+        prevButton.tap()
+
+        let alert = app.alerts["Discard Unsaved Changes?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3), "Expected discard confirmation alert on day switch with unsaved draft")
+        alert.buttons["Cancel"].tap()
+
+        XCTAssertTrue(
+            JourneyHelpers.waitForPredicate(timeout: 3) {
+                !alert.exists && ((JourneyHelpers.element("journal.editor.text", in: app).value as? String) ?? "").contains("Unsaved draft")
+            },
+            "Expected draft to remain after cancelling day switch"
+        )
+
+        prevButton.tap()
+        XCTAssertTrue(alert.waitForExistence(timeout: 3), "Expected discard confirmation alert on second day switch attempt")
+        alert.buttons["Discard"].tap()
+
+        XCTAssertTrue(
+            JourneyHelpers.waitForPredicate(timeout: 5) {
+                let value = (JourneyHelpers.element("journal.editor.text", in: app).value as? String) ?? ""
+                return !alert.exists && value.isEmpty
+            },
+            "Expected draft to be discarded and previous day loaded after confirming"
+        )
+
+        // Return to today, then verify the calendar sheet selection path also guards the draft.
+        let nextButton = JourneyHelpers.element("journal.date.next", in: app)
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 3), "Expected journal.date.next")
+        nextButton.tap()
+        XCTAssertTrue(
+            JourneyHelpers.waitForPredicate(timeout: 3) {
+                !nextButton.isEnabled
+                    && ((JourneyHelpers.element("journal.editor.text", in: app).value as? String) ?? "").isEmpty
+            },
+            "Expected next-day navigation to return to today"
+        )
+
+        editor.tap()
+        editor.typeText("Calendar draft")
+
+        let scrollView = app.scrollViews.firstMatch
+        let calendarButton = JourneyHelpers.element("journal.date.calendarButton", in: app)
+        if !calendarButton.isHittable {
+            scrollView.swipeDown()
+        }
+        XCTAssertTrue(calendarButton.waitForExistence(timeout: 3), "Expected journal.date.calendarButton")
+        calendarButton.tap()
+
+        let previousMonthButton = app.buttons["Previous month"]
+        XCTAssertTrue(previousMonthButton.waitForExistence(timeout: 3), "Expected Previous month button in calendar")
+        previousMonthButton.tap()
+
+        let pastDayCell = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@ AND NOT (label CONTAINS[c] %@)", "no entry", "future date")
+        ).firstMatch
+        XCTAssertTrue(pastDayCell.waitForExistence(timeout: 3), "Expected an enabled past day cell in the previous month")
+        pastDayCell.tap()
+
+        XCTAssertTrue(
+            alert.waitForExistence(timeout: 3),
+            "Expected discard confirmation alert when selecting a calendar day with an unsaved draft"
+        )
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(
+            JourneyHelpers.waitForPredicate(timeout: 3) {
+                !alert.exists
+                    && ((JourneyHelpers.element("journal.editor.text", in: app).value as? String) ?? "").contains("Calendar draft")
+            },
+            "Expected draft to remain after cancelling calendar day switch"
+        )
     }
 
     // MARK: - Helpers

@@ -24,6 +24,7 @@ nonisolated struct HabitoBackupDocument: FileDocument {
 
 struct BackupSection: View {
     @Environment(AccountSyncCoordinator.self) private var accountSync
+    @Environment(RemindersCoordinator.self) private var reminders
 
     @State private var isExporting = false
     @State private var exportDocument = HabitoBackupDocument(data: Data())
@@ -229,6 +230,7 @@ struct BackupSection: View {
         do {
             _ = try accountSync.importArchive(data: data, mode: mode)
             accountSync.backupErrorMessage = nil
+            Task { await reminders.reconcile() }
         } catch {
             if accountSync.backupErrorMessage == nil {
                 accountSync.backupErrorMessage = Self.importFailedMessage

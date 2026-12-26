@@ -4,6 +4,7 @@ import SwiftUI
 struct MedicationEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Environment(RemindersCoordinator.self) private var reminders
 
     private let medicationID: UUID?
     private let deviceID: String
@@ -27,6 +28,12 @@ struct MedicationEditorSheet: View {
 
     private var service: MedicationService {
         MedicationService(context: modelContext, deviceID: deviceID, calendarProvider: { calendar })
+    }
+
+    private var mutations: MedicationMutationCoordinator {
+        MedicationMutationCoordinator(service: service) {
+            Task { await reminders.reconcile() }
+        }
     }
 
     private var isEditing: Bool { medicationID != nil }
@@ -255,9 +262,9 @@ struct MedicationEditorSheet: View {
 
         do {
             if let medicationID {
-                try service.updateMedication(id: medicationID, draft)
+                try mutations.updateMedication(id: medicationID, draft)
             } else {
-                try service.createMedication(draft)
+                try mutations.createMedication(draft)
             }
             dismiss()
         } catch let error as LocalizedError {
