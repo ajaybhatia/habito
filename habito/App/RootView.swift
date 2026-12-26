@@ -54,6 +54,11 @@ struct RootView: View {
                 }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .habitoDataDidChange)) { _ in
+            Task {
+                await reminders.reconcile()
+            }
+        }
     }
 
     private var mainShell: some View {

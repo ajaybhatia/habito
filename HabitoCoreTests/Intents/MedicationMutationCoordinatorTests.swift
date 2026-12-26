@@ -28,6 +28,12 @@ struct MedicationMutationCoordinatorTests {
         return calendar.date(from: comps)!
     }
 
+    private func makeDefaults() throws -> (UserDefaults, String) {
+        let suite = "com.ajaybhatia.habito.tests.medcoauth.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        return (defaults, suite)
+    }
+
     private func makeFixture() throws -> (
         container: ModelContainer,
         context: ModelContext,
@@ -122,6 +128,98 @@ struct MedicationMutationCoordinatorTests {
         #expect(recorder.count == 7)
         #expect(recorder.snapshots.last == [])
         #expect(try fx.medService.medication(id: created.id) == nil)
+    }
+
+    @Test func medicationCreateRequestsAuthorizationWhenNotDetermined() async throws {
+        let fx = try makeFixture()
+        let (defaults, suite) = try makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let center = InMemoryNotificationCenter(status: .notDetermined, requestAuthorizationResult: true)
+        let settings = ReminderSettingsStore(defaults: defaults)
+        let calendar = fx.calendar
+        let scheduler = ReminderScheduler(
+            notificationCenter: center,
+            settingsStore: settings,
+            clock: fx.clock,
+            calendarProvider: { calendar }
+        )
+        let authorization = ReminderAuthorizationController(
+            notificationCenter: center,
+            scheduler: scheduler
+        )
+        let (coordinator, recorder) = makeRecorder(service: fx.medService)
+        let draft = MedicationDraft(
+            name: "Magnesium",
+            doseAmount: 400,
+            doseUnit: .mg,
+            schedule: .daily,
+            timeMinutes: [8 * 60]
+        )
+
+        let medication = try await coordinator.createMedicationAndRequestAuthorization(draft) {
+            await authorization.requestAuthorizationIfNeeded()
+        }
+
+        #expect(authorization.status == .authorized)
+        #expect(recorder.count == 1)
+        #expect(medication.name == "Magnesium")
+        #expect(try fx.medService.medication(id: medication.id)?.name == "Magnesium")
+    }
+
+    @Test func medicationCreateSurfacesDeniedAuthorizationAndReconciles() async throws {
+        let fx = try makeFixture()
+        let (defaults, suite) = try makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let center = InMemoryNotificationCenter(status: .notDetermined, requestAuthorizationResult: false)
+        let settings = ReminderSettingsStore(defaults: defaults)
+        let calendar = fx.calendar
+        let scheduler = ReminderScheduler(
+            notificationCenter: center,
+            settingsStore: settings,
+            clock: fx.clock,
+            calendarProvider: { calendar }
+        )
+        let authorization = ReminderAuthorizationController(
+            notificationCenter: center,
+            scheduler: scheduler
+        )
+        let (coordinator, recorder) = makeRecorder(service: fx.medService)
+
+        let granted = try await coordinator.createMedicationAndRequestAuthorization(
+            MedicationDraft(
+                name: "Iron",
+                doseAmount: 65,
+                doseUnit: .mg,
+                schedule: .daily,
+                timeMinutes: [8 * 60]
+            )
+        ) {
+            await authorization.requestAuthorizationIfNeeded()
+        }
+
+        #expect(authorization.status == .denied)
+        #expect(granted.name == "Iron")
+        #expect(recorder.count == 1)
+    }
+
+    @Test func authorizationRequestIsSkippedWhenAlreadyAuthorized() async throws {
+        let defaults = try makeDefaults()
+        defer { defaults.0.removePersistentDomain(forName: defaults.1) }
+
+        let center = InMemoryNotificationCenter(status: .authorized, requestAuthorizationResult: false)
+        let settings = ReminderSettingsStore(defaults: defaults.0)
+        let scheduler = ReminderScheduler(notificationCenter: center, settingsStore: settings)
+        let authorization = ReminderAuthorizationController(
+            notificationCenter: center,
+            scheduler: scheduler
+        )
+
+        let granted = await authorization.requestAuthorizationIfNeeded()
+
+        #expect(granted)
+        #expect(authorization.status == .authorized)
     }
 
     @Test func failedMedicationMutationsDoNotRequestReminderReconciliation() throws {

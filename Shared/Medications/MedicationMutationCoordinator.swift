@@ -22,6 +22,19 @@ struct MedicationMutationCoordinator {
         return medication
     }
 
+    /// Creates a medication, requests notification authorization if needed, then
+    /// reconciles reminders so the first medication can schedule MED_DOSE alerts.
+    @discardableResult
+    func createMedicationAndRequestAuthorization(
+        _ draft: MedicationDraft,
+        requestAuthorization: @MainActor () async -> Bool
+    ) async throws -> Medication {
+        let medication = try service.createMedication(draft)
+        _ = await requestAuthorization()
+        reconcileReminders()
+        return medication
+    }
+
     @discardableResult
     func updateMedication(id: UUID, _ draft: MedicationDraft) throws -> Medication {
         let medication = try service.updateMedication(id: id, draft)

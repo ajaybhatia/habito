@@ -18,6 +18,18 @@ struct MedicationEditorSheet: View {
     @State private var notes: String = ""
     @State private var errorMessage: String?
     @State private var didLoad = false
+    @State private var baseline: EditorSnapshot?
+    @State private var isConfirmingDiscard = false
+
+    private struct EditorSnapshot: Equatable {
+        var name: String
+        var doseAmountText: String
+        var doseUnit: MedicationDoseUnit
+        var schedule: MedicationSchedule
+        var selectedWeekdays: Set<Int>
+        var timeMinutes: [Int]
+        var notes: String
+    }
 
     init(medicationID: UUID?, deviceID: String) {
         self.medicationID = medicationID
@@ -37,6 +49,23 @@ struct MedicationEditorSheet: View {
     }
 
     private var isEditing: Bool { medicationID != nil }
+
+    private var currentSnapshot: EditorSnapshot {
+        EditorSnapshot(
+            name: name,
+            doseAmountText: doseAmountText,
+            doseUnit: doseUnit,
+            schedule: schedule,
+            selectedWeekdays: selectedWeekdays,
+            timeMinutes: timePickers.map { Self.minutes(from: $0, calendar: calendar) },
+            notes: notes
+        )
+    }
+
+    private var hasUnsavedChanges: Bool {
+        guard let baseline else { return false }
+        return currentSnapshot != baseline
+    }
 
     var body: some View {
         NavigationStack {
@@ -58,11 +87,11 @@ struct MedicationEditorSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") { requestCancel() }
                         .frame(minHeight: HabitoMetrics.minTapTarget)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }
+                    Button("Save") { Task { await save() } }
                         .frame(minHeight: HabitoMetrics.minTapTarget)
                         .accessibilityIdentifier("medications.editor.save")
                 }
@@ -70,6 +99,13 @@ struct MedicationEditorSheet: View {
         }
         .onAppear {
             loadIfNeeded()
+        }
+        .interactiveDismissDisabled(hasUnsavedChanges)
+        .alert("Discard Unsaved Changes?", isPresented: $isConfirmingDiscard) {
+            Button("Discard", role: .destructive) { dismiss() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Your changes to this medication will be lost.")
         }
         .presentationDetents([.large])
     }
@@ -217,13 +253,25 @@ struct MedicationEditorSheet: View {
         return pairs.map { (value: $0.0, label: $0.1, fullLabel: $0.2) }
     }
 
+    private func requestCancel() {
+        if hasUnsavedChanges {
+            isConfirmingDiscard = true
+        } else {
+            dismiss()
+        }
+    }
+
     private func loadIfNeeded() {
         guard !didLoad else { return }
         didLoad = true
-        guard let medicationID else { return }
+        guard let medicationID else {
+            baseline = currentSnapshot
+            return
+        }
         do {
             guard let medication = try service.medication(id: medicationID) else {
                 errorMessage = MedicationValidationError.notFound.errorDescription
+                baseline = currentSnapshot
                 return
             }
             name = medication.name
@@ -234,14 +282,17 @@ struct MedicationEditorSheet: View {
             timePickers = medication.timeMinutes.sorted().map { Self.dateFor(minutes: $0, calendar: calendar) }
             if timePickers.isEmpty { timePickers = [Self.defaultTimeDate(calendar: calendar)] }
             notes = medication.notes ?? ""
+            baseline = currentSnapshot
         } catch let error as LocalizedError {
             errorMessage = error.errorDescription ?? StoreError.saveFailed.errorDescription
+            baseline = currentSnapshot
         } catch {
             errorMessage = StoreError.saveFailed.errorDescription
+            baseline = currentSnapshot
         }
     }
 
-    private func save() {
+    private func save() async {
         errorMessage = nil
         let parsedAmount = Self.parseAmount(doseAmountText)
         guard let doseAmount = parsedAmount else {
@@ -264,7 +315,9 @@ struct MedicationEditorSheet: View {
             if let medicationID {
                 try mutations.updateMedication(id: medicationID, draft)
             } else {
-                try mutations.createMedication(draft)
+                try await mutations.createMedicationAndRequestAuthorization(draft) {
+                    await reminders.requestAuthorizationIfNeeded()
+                }
             }
             dismiss()
         } catch let error as LocalizedError {

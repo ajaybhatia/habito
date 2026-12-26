@@ -187,6 +187,12 @@ actor SyncEngine {
             }
         }
 
+        if appliedTotal > 0 {
+            await MainActor.run {
+                HabitoDataChange.post()
+            }
+        }
+
         unknownCollectionCount += unknownTotal
         skippedMalformedCount += skippedTotal
         return (pulledTotal, appliedTotal, skippedTotal, unknownTotal)
