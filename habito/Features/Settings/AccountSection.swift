@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AccountSection: View {
     @Environment(AccountSyncCoordinator.self) private var accountSync
+    @Environment(RemindersCoordinator.self) private var reminders
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var isConfirmingDelete = false
@@ -41,6 +42,7 @@ struct AccountSection: View {
             Button("Delete Account & Local Data", role: .destructive) {
                 Task {
                     await accountSync.deleteAccount(eraseLocalData: true)
+                    await reminders.reconcile()
                 }
             }
             .accessibilityIdentifier("settings.account.delete.confirm")
