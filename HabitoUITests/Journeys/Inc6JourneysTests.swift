@@ -385,6 +385,47 @@ nonisolated final class Inc6JourneysTests: XCTestCase {
         app.buttons["Close"].tap()
     }
 
+    // MARK: - J5 Journal unsaved draft guard on day switch
+
+    @MainActor
+    func testInc6_journalUnsavedDraftGuardOnDaySwitch() {
+        let app = JourneyHelpers.launchApp(arguments: [JourneyLaunch.resetFlag])
+        JourneyHelpers.openSection("Journal", in: app)
+        XCTAssertTrue(JourneyHelpers.element("journal.view", in: app).waitForExistence(timeout: JourneyHelpers.defaultTimeout))
+
+        let editor = JourneyHelpers.element("journal.editor.text", in: app)
+        XCTAssertTrue(editor.waitForExistence(timeout: 3), "Expected journal.editor.text")
+        editor.tap()
+        editor.typeText("Unsaved draft")
+
+        let prevButton = JourneyHelpers.element("journal.date.prev", in: app)
+        XCTAssertTrue(prevButton.waitForExistence(timeout: 3), "Expected journal.date.prev")
+        prevButton.tap()
+
+        let alert = app.alerts["Discard Unsaved Changes?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3), "Expected discard confirmation alert on day switch with unsaved draft")
+        alert.buttons["Cancel"].tap()
+
+        XCTAssertTrue(
+            JourneyHelpers.waitForPredicate(timeout: 3) {
+                !alert.exists && ((JourneyHelpers.element("journal.editor.text", in: app).value as? String) ?? "").contains("Unsaved draft")
+            },
+            "Expected draft to remain after cancelling day switch"
+        )
+
+        prevButton.tap()
+        XCTAssertTrue(alert.waitForExistence(timeout: 3), "Expected discard confirmation alert on second day switch attempt")
+        alert.buttons["Discard"].tap()
+
+        XCTAssertTrue(
+            JourneyHelpers.waitForPredicate(timeout: 5) {
+                let value = (JourneyHelpers.element("journal.editor.text", in: app).value as? String) ?? ""
+                return !alert.exists && value.isEmpty
+            },
+            "Expected draft to be discarded and previous day loaded after confirming"
+        )
+    }
+
     // MARK: - Helpers
 
     @MainActor

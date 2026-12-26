@@ -24,6 +24,7 @@ struct JournalView: View {
     @State private var savedTagIDs: [UUID] = []
     @State private var savedMood: Int?
     @State private var activeSheet: JournalSheet?
+    @State private var pendingDay: DayKey?
     @State private var statusMessage: String?
     @State private var errorMessage: String?
 
@@ -57,8 +58,8 @@ struct JournalView: View {
         return draftTagIDs.compactMap { tagByID[$0] }
     }
 
-    private var isBodyTooLong: Bool {
-        draftBody.count > JournalValidator.bodyMaxLength
+    private var isValidBody: Bool {
+        JournalValidator.isValidBody(draftBody)
     }
 
     private var hasUnsavedChanges: Bool {
@@ -119,7 +120,7 @@ struct JournalView: View {
                         (try? journalService.entryDayKeys(year: year, month: month)) ?? []
                     },
                     onSelect: { day in
-                        selectedDay = min(day, today)
+                        requestDayChange(to: day)
                     }
                 )
             case .tags:
@@ -143,8 +144,30 @@ struct JournalView: View {
                         (try? journalService.searchEntries(query: query, tagID: tagID)) ?? []
                     },
                     onSelectDay: { day in
-                        selectedDay = min(day, today)
+                        requestDayChange(to: day)
                     }
+                )
+            }
+        }
+        .alert(
+            "Discard Unsaved Changes?",
+            isPresented: Binding(
+                get: { pendingDay != nil },
+                set: { if !$0 { pendingDay = nil } }
+            )
+        ) {
+            Button("Discard", role: .destructive) {
+                guard let target = pendingDay else { return }
+                pendingDay = nil
+                selectedDay = target
+            }
+            Button("Cancel", role: .cancel) {
+                pendingDay = nil
+            }
+        } message: {
+            if let pendingDay {
+                Text(
+                    "Your unsaved changes for \(BodyFormatting.dateLabel(for: selectedDay, today: today, calendar: calendar)) will be lost if you switch to \(BodyFormatting.dateLabel(for: pendingDay, today: today, calendar: calendar))."
                 )
             }
         }
@@ -166,7 +189,7 @@ struct JournalView: View {
     private var dateNavigationBar: some View {
         HStack(spacing: HabitoSpacing.sm) {
             Button {
-                selectedDay = selectedDay.addingDays(-1, calendar: calendar)
+                requestDayChange(to: selectedDay.addingDays(-1, calendar: calendar))
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.body.weight(.semibold))
@@ -201,7 +224,7 @@ struct JournalView: View {
 
             Button {
                 guard canGoToNextDay else { return }
-                selectedDay = min(selectedDay.addingDays(1, calendar: calendar), today)
+                requestDayChange(to: selectedDay.addingDays(1, calendar: calendar))
             } label: {
                 Image(systemName: "chevron.right")
                     .font(.body.weight(.semibold))
@@ -258,9 +281,9 @@ struct JournalView: View {
                     Text("\(draftBody.count) / \(JournalValidator.bodyMaxLength)")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(
-                            isBodyTooLong
-                                ? .red
-                                : Color(.habitoTextSecondary)
+                            isValidBody
+                                ? Color(.habitoTextSecondary)
+                                : .red
                         )
                 }
 
@@ -397,7 +420,7 @@ struct JournalView: View {
                     .frame(minHeight: HabitoMetrics.minTapTarget)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(isBodyTooLong)
+            .disabled(!isValidBody)
             .accessibilityIdentifier("journal.saveButton")
 
             if let statusMessage {
@@ -405,6 +428,16 @@ struct JournalView: View {
                     .font(.caption)
                     .foregroundStyle(Color(.habitoTextSecondary))
             }
+        }
+    }
+
+    private func requestDayChange(to day: DayKey) {
+        let target = min(day, today)
+        guard target != selectedDay else { return }
+        if hasUnsavedChanges {
+            pendingDay = target
+        } else {
+            selectedDay = target
         }
     }
 
@@ -450,7 +483,7 @@ struct JournalView: View {
             let wasViewingToday = selectedDay == today
             today = latest
             if wasViewingToday || selectedDay > today {
-                selectedDay = latest
+                requestDayChange(to: latest)
             }
         }
     }

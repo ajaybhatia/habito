@@ -17,7 +17,7 @@ struct JournalTagsSheet: View {
     }
 
     private var canAddTag: Bool {
-        !trimmedName.isEmpty && trimmedName.count <= JournalValidator.tagNameMaxLength
+        JournalValidator.isValidTagName(newTagName)
     }
 
     var body: some View {
@@ -51,7 +51,7 @@ struct JournalTagsSheet: View {
                         Text("\(trimmedName.count)/\(JournalValidator.tagNameMaxLength)")
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(
-                                trimmedName.count > JournalValidator.tagNameMaxLength
+                                !trimmedName.isEmpty && !canAddTag
                                     ? .red
                                     : Color(.habitoTextSecondary)
                             )
@@ -139,6 +139,7 @@ struct JournalTagsSheet: View {
     }
 
     private func createTag() {
+        guard canAddTag else { return }
         errorMessage = nil
         do {
             let tag = try onCreateTag(newTagName)

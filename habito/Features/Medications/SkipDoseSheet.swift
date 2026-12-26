@@ -4,6 +4,7 @@ import SwiftUI
 struct SkipDoseSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Environment(RemindersCoordinator.self) private var reminders
 
     let item: DueDoseItem
     private let deviceID: String
@@ -25,6 +26,12 @@ struct SkipDoseSheet: View {
         MedicationService(context: modelContext, deviceID: deviceID, calendarProvider: { calendar })
     }
 
+    private var mutations: MedicationMutationCoordinator {
+        MedicationMutationCoordinator(service: service) {
+            Task { await reminders.reconcile() }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -34,7 +41,7 @@ struct SkipDoseSheet: View {
                             .font(.headline)
                             .foregroundStyle(Color(.habitoTextPrimary))
                             .privacySensitive()
-                        Text("\(formatTime(minutes: item.timeMinutes)) • \(dayLabel(for: item.dayKey))")
+                        Text("\(MedicationTimeFormatting.string(minutes: item.timeMinutes, calendar: calendar)) • \(dayLabel(for: item.dayKey))")
                             .font(.subheadline)
                             .foregroundStyle(Color(.habitoTextSecondary))
                     }
@@ -91,7 +98,7 @@ struct SkipDoseSheet: View {
     private func save() {
         errorMessage = nil
         do {
-            try service.logDose(
+            try mutations.logDose(
                 medicationID: item.medication.id,
                 dayKey: item.dayKey,
                 timeMinutes: item.timeMinutes,
@@ -110,17 +117,5 @@ struct SkipDoseSheet: View {
     private func dayLabel(for day: DayKey) -> String {
         let date = day.date(calendar: calendar)
         return date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
-    }
-
-    private func formatTime(minutes: Int) -> String {
-        let clamped = min(max(minutes, 0), 23 * 60 + 59)
-        let hour = clamped / 60
-        let minute = clamped % 60
-        var components = DateComponents()
-        components.calendar = calendar
-        components.hour = hour
-        components.minute = minute
-        let date = calendar.date(from: components) ?? Date()
-        return date.formatted(.dateTime.hour().minute())
     }
 }

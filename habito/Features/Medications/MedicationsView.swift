@@ -5,6 +5,7 @@ struct MedicationsView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.appEnvironment) private var appEnvironment
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(RemindersCoordinator.self) private var reminders
 
     @Query(
         filter: #Predicate<Medication> { $0.deletedAt == nil },
@@ -33,6 +34,12 @@ struct MedicationsView: View {
 
     private var service: MedicationService {
         MedicationService(context: modelContext, deviceID: deviceID, calendarProvider: { calendar })
+    }
+
+    private var mutations: MedicationMutationCoordinator {
+        MedicationMutationCoordinator(service: service) {
+            Task { await reminders.reconcile() }
+        }
     }
 
     private var canGoToNextDay: Bool {
@@ -219,7 +226,7 @@ struct MedicationsView: View {
                     .font(.body.weight(.medium))
                     .foregroundStyle(Color(.habitoTextPrimary))
                     .privacySensitive()
-                Text("\(formatTime(minutes: item.timeMinutes)) • \(formatDoseAmount(item.medication))")
+                Text("\(MedicationTimeFormatting.string(minutes: item.timeMinutes, calendar: calendar)) • \(formatDoseAmount(item.medication))")
                     .font(.caption)
                     .foregroundStyle(Color(.habitoTextSecondary))
                     .privacySensitive()
@@ -488,7 +495,7 @@ struct MedicationsView: View {
 
     private func markTaken(_ item: DueDoseItem) {
         do {
-            try service.logDose(
+            try mutations.logDose(
                 medicationID: item.medication.id,
                 dayKey: item.dayKey,
                 timeMinutes: item.timeMinutes,
@@ -507,9 +514,9 @@ struct MedicationsView: View {
     private func toggleActive(_ medication: Medication) {
         do {
             if medication.isActive {
-                try service.pauseMedication(id: medication.id)
+                try mutations.pauseMedication(id: medication.id)
             } else {
-                try service.resumeMedication(id: medication.id)
+                try mutations.resumeMedication(id: medication.id)
             }
             refreshAll()
         } catch let error as LocalizedError {
@@ -524,7 +531,7 @@ struct MedicationsView: View {
         let target = medicationPendingDelete
         self.medicationPendingDelete = nil
         do {
-            try service.deleteMedication(id: target.id)
+            try mutations.deleteMedication(id: target.id)
             refreshAll()
         } catch let error as LocalizedError {
             errorMessage = error.errorDescription ?? StoreError.saveFailed.errorDescription
@@ -541,18 +548,6 @@ struct MedicationsView: View {
             return "Today, \(date.formatted(.dateTime.month(.abbreviated).day()))"
         }
         return date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
-    }
-
-    private func formatTime(minutes: Int) -> String {
-        let clamped = min(max(minutes, 0), 23 * 60 + 59)
-        let hour = clamped / 60
-        let minute = clamped % 60
-        var components = DateComponents()
-        components.calendar = calendar
-        components.hour = hour
-        components.minute = minute
-        let date = calendar.date(from: components) ?? Date()
-        return date.formatted(.dateTime.hour().minute())
     }
 
     private func formatDoseAmount(_ medication: MedicationSnapshot) -> String {
@@ -585,7 +580,9 @@ struct MedicationsView: View {
 
     private func timesSummary(_ minutes: [Int]) -> String {
         guard !minutes.isEmpty else { return "No times" }
-        return minutes.sorted().map(formatTime(minutes:)).joined(separator: ", ")
+        return minutes.sorted()
+            .map { MedicationTimeFormatting.string(minutes: $0, calendar: calendar) }
+            .joined(separator: ", ")
     }
 
     private func rateText(_ summary: MedicationAdherenceSummary?) -> String {
