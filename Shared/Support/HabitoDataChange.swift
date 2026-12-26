@@ -15,12 +15,17 @@ nonisolated enum HabitoDataChange {
     }
 
     static let sourceKey = "source"
+    static let senderKey = "sender"
 
-    static func post(_ source: Source) {
+    static func post(_ source: Source, sender: AnyObject? = nil) {
+        var userInfo: [AnyHashable: Any] = [sourceKey: source.rawValue]
+        if let sender {
+            userInfo[senderKey] = String(describing: ObjectIdentifier(sender))
+        }
         NotificationCenter.default.post(
             name: .habitoDataDidChange,
             object: nil,
-            userInfo: [sourceKey: source.rawValue]
+            userInfo: userInfo
         )
     }
 }
