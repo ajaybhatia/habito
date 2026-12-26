@@ -105,7 +105,9 @@ final class Medication: SyncRecord {
     var notes: String?
     var isActive: Bool
     var pausedAt: Date?
-    var pausedPeriods: [PausedPeriod]
+    // Default at the declaration, not only in init: SwiftData's lightweight
+    // migration needs the default to add this attribute to existing stores.
+    var pausedPeriods: [PausedPeriod] = []
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date?
@@ -397,12 +399,48 @@ nonisolated struct MedicationSnapshot: Sendable, Equatable, Identifiable {
     let notes: String?
     let isActive: Bool
     let pausedAt: Date?
-    var pausedPeriods: [PausedPeriod] = []
+    let pausedPeriods: [PausedPeriod]
     let createdAt: Date
     let updatedAt: Date
     let deletedAt: Date?
     let isDirty: Bool
     let modifiedByDeviceID: String
+
+    init(
+        id: UUID,
+        name: String,
+        doseAmount: Double,
+        doseUnit: MedicationDoseUnit,
+        schedule: MedicationSchedule,
+        weekdays: [Int],
+        timeMinutes: [Int],
+        notes: String?,
+        isActive: Bool,
+        pausedAt: Date?,
+        pausedPeriods: [PausedPeriod] = [],
+        createdAt: Date,
+        updatedAt: Date,
+        deletedAt: Date?,
+        isDirty: Bool,
+        modifiedByDeviceID: String
+    ) {
+        self.id = id
+        self.name = name
+        self.doseAmount = doseAmount
+        self.doseUnit = doseUnit
+        self.schedule = schedule
+        self.weekdays = weekdays
+        self.timeMinutes = timeMinutes
+        self.notes = notes
+        self.isActive = isActive
+        self.pausedAt = pausedAt
+        self.pausedPeriods = pausedPeriods
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.deletedAt = deletedAt
+        self.isDirty = isDirty
+        self.modifiedByDeviceID = modifiedByDeviceID
+    }
 
     func isScheduled(on dayKey: DayKey, calendar: Calendar = DayKey.isoCalendar()) -> Bool {
         switch schedule {

@@ -1126,7 +1126,7 @@ struct Inc6DomainTests {
         #expect(shortMatches[0].snippet == "short")
     }
 
-    // MARK: - Fix Cycle 2
+    // MARK: - Paused Periods & Adherence
 
     @Test("Paused period across resume excludes paused days from due doses while active days count")
     func pauseResumeAdherenceExcludesPausedPeriod() throws {
@@ -1247,7 +1247,7 @@ struct Inc6DomainTests {
         #expect(!JournalValidator.isValidTagName("Bad\u{0007}tag"))
     }
 
-    // MARK: - QA Fix Cycle 2
+    // MARK: - Export/Import & On-Disk Round Trips
 
     @Test("Adherence respects multiple pause/resume cycles, exact occurrence boundaries, and doses logged while paused")
     func adherenceMultiplePauseCyclesAndBoundaries() throws {
@@ -1443,7 +1443,7 @@ struct Inc6DomainTests {
             reason: .forgot
         )
 
-        // Jun 10, 11 active; 12, 13, 14 paused (the 08:00 dose on12 sits at the pause
+        // Jun 10, 11 active; 12, 13, 14 paused (the 08:00 dose on 12 sits at the pause
         // moment and is excluded, matching adherenceMultiplePauseCyclesAndBoundaries);
         // 15 (resume boundary), 16, 17 active = 5 due.
         let summary = try service.adherence(days: 8, medicationID: medID)
@@ -1812,6 +1812,178 @@ struct Inc6DomainTests {
         #expect(summary.due == 5)
         #expect(summary.taken == 4)
         #expect(summary.skipped == 1)
+    }
+
+    // MARK: - Payload Hardening & Store Migration
+
+    @Test("MedicationPayload decodes legacy records without pausedPeriods and validates paused periods")
+    func medicationPayloadLegacyDecodeAndPausedPeriodValidation() throws {
+        let legacyJSON = """
+        {
+          "name": "Magnesium",
+          "doseAmount": 200,
+          "doseUnitRaw": "mg",
+          "scheduleRaw": "daily",
+          "weekdays": [],
+          "timeMinutes": [540],
+          "notes": null,
+          "isActive": true,
+          "pausedAt": null,
+          "createdAt": "2026-06-10T00:00:00.000Z"
+        }
+        """
+        let decoded = try SyncDateCodec.makeDecoder().decode(
+            MedicationPayload.self,
+            from: Data(legacyJSON.utf8)
+        )
+        #expect(decoded.pausedPeriods.isEmpty)
+        #expect(try decoded.validated().pausedPeriods.isEmpty)
+
+        let start = Self.makeDate(year: 2026, month: 6, day: 12, hour: 8, minute: 0)
+        let end = Self.makeDate(year: 2026, month: 6, day: 15, hour: 8, minute: 0)
+        func payload(periods: [PausedPeriod]) -> MedicationPayload {
+            MedicationPayload(
+                name: "Magnesium",
+                doseAmount: 200,
+                doseUnitRaw: MedicationDoseUnit.mg.rawValue,
+                scheduleRaw: MedicationSchedule.daily.rawValue,
+                weekdays: [],
+                timeMinutes: [540],
+                notes: nil,
+                isActive: true,
+                pausedAt: nil,
+                pausedPeriods: periods,
+                createdAt: start
+            )
+        }
+
+        let valid = payload(periods: [PausedPeriod(start: start, end: end)])
+        #expect(try valid.validated().pausedPeriods == [PausedPeriod(start: start, end: end)])
+
+        #expect(throws: Inc6PayloadError.invalidPausedPeriods) {
+            try payload(periods: [PausedPeriod(start: end, end: start)]).validated()
+        }
+        #expect(throws: Inc6PayloadError.invalidPausedPeriods) {
+            try payload(periods: Array(repeating: PausedPeriod(start: start, end: end), count: 401)).validated()
+        }
+        #expect(try payload(periods: Array(repeating: PausedPeriod(start: start, end: end), count: 400))
+            .validated().pausedPeriods.count == 400)
+    }
+
+    @Test("An existing on-disk store without pausedPeriods migrates and keeps its medications")
+    func legacyStoreWithoutPausedPeriodsMigrates() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("habito-inc6-legacy-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let storeURL = dir.appendingPathComponent("legacy.store")
+        let medicationID = UUID()
+        let createdAt = Self.makeDate(year: 2026, month: 6, day: 10, hour: 0, minute: 0)
+        let legacySchema = Schema([LegacyMedicationStoreSchema.Medication.self])
+        do {
+            let configuration = ModelConfiguration(
+                "Habito",
+                schema: legacySchema,
+                url: storeURL,
+                cloudKitDatabase: .none
+            )
+            let container = try ModelContainer(for: legacySchema, configurations: [configuration])
+            let context = ModelContext(container)
+            context.insert(
+                LegacyMedicationStoreSchema.Medication(
+                    id: medicationID,
+                    name: "Legacy Med",
+                    doseAmount: 50,
+                    doseUnitRaw: MedicationDoseUnit.mg.rawValue,
+                    scheduleRaw: MedicationSchedule.daily.rawValue,
+                    weekdays: [],
+                    timeMinutes: [480],
+                    notes: nil,
+                    isActive: true,
+                    pausedAt: nil,
+                    createdAt: createdAt,
+                    updatedAt: createdAt,
+                    deletedAt: nil,
+                    isDirty: false,
+                    modifiedByDeviceID: "legacy-device"
+                )
+            )
+            try context.save()
+        }
+
+        let reopened = try HabitoStore.makeContainer(
+            appGroupID: "group.test.inc6legacy.\(UUID().uuidString)",
+            storeURL: storeURL
+        )
+        let context = ModelContext(reopened.container)
+        let service = MedicationService(
+            context: context,
+            clock: MutableClock(createdAt),
+            deviceID: "dev-1",
+            calendarProvider: { Self.utcCalendar }
+        )
+        let medication = try #require(try service.medication(id: medicationID))
+        #expect(medication.name == "Legacy Med")
+        #expect(medication.pausedPeriods.isEmpty)
+        #expect(medication.snapshot.pausedPeriods.isEmpty)
+    }
+}
+
+/// The `Medication` entity as stored before `pausedPeriods` existed. The nested
+/// class name matches the entity name so SwiftData migrates the legacy store in place.
+private enum LegacyMedicationStoreSchema {
+    @Model
+    final class Medication {
+        var id: UUID
+        var name: String
+        var doseAmount: Double
+        var doseUnitRaw: String
+        var scheduleRaw: String
+        var weekdays: [Int]
+        var timeMinutes: [Int]
+        var notes: String?
+        var isActive: Bool
+        var pausedAt: Date?
+        var createdAt: Date
+        var updatedAt: Date
+        var deletedAt: Date?
+        var isDirty: Bool
+        var modifiedByDeviceID: String
+
+        init(
+            id: UUID,
+            name: String,
+            doseAmount: Double,
+            doseUnitRaw: String,
+            scheduleRaw: String,
+            weekdays: [Int],
+            timeMinutes: [Int],
+            notes: String?,
+            isActive: Bool,
+            pausedAt: Date?,
+            createdAt: Date,
+            updatedAt: Date,
+            deletedAt: Date?,
+            isDirty: Bool,
+            modifiedByDeviceID: String
+        ) {
+            self.id = id
+            self.name = name
+            self.doseAmount = doseAmount
+            self.doseUnitRaw = doseUnitRaw
+            self.scheduleRaw = scheduleRaw
+            self.weekdays = weekdays
+            self.timeMinutes = timeMinutes
+            self.notes = notes
+            self.isActive = isActive
+            self.pausedAt = pausedAt
+            self.createdAt = createdAt
+            self.updatedAt = updatedAt
+            self.deletedAt = deletedAt
+            self.isDirty = isDirty
+            self.modifiedByDeviceID = modifiedByDeviceID
+        }
     }
 }
 

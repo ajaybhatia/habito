@@ -72,14 +72,16 @@ final class JournalService {
 
         let existing = try entry(on: dayKey)
         if validatedBody.isEmpty && uniqueTagIDs.isEmpty {
-            if let existing {
-                existing.bodyMarkdown = validatedBody
-                existing.tagIDs = uniqueTagIDs
-                if try pruneIfEmpty(existing, at: now) {
-                    try StoreHelpers.saveOrRollback(context)
-                    return nil
-                }
-            } else if !hasMood {
+            if let existing,
+               try pruneIfEmpty(
+                   existing,
+                   bodyMarkdown: validatedBody,
+                   tagIDs: uniqueTagIDs,
+                   at: now
+               ) {
+                try StoreHelpers.saveOrRollback(context)
+                return nil
+            } else if existing == nil, !hasMood {
                 return nil
             }
         }
@@ -170,10 +172,17 @@ final class JournalService {
         )
         let entries = try context.fetch(entryDescriptor)
         for entry in entries where entry.tagIDs.contains(id) {
-            entry.tagIDs.removeAll { $0 == id }
-            if try pruneIfEmpty(entry, at: now) {
+            var remaining = entry.tagIDs
+            remaining.removeAll { $0 == id }
+            if try pruneIfEmpty(
+                entry,
+                bodyMarkdown: entry.bodyMarkdown,
+                tagIDs: remaining,
+                at: now
+            ) {
                 continue
             }
+            entry.tagIDs = remaining
             StoreHelpers.stamp(entry, at: now, deviceID: deviceID)
         }
         try StoreHelpers.saveOrRollback(context)
@@ -265,13 +274,20 @@ final class JournalService {
 
     // MARK: - Helpers
 
-    private func pruneIfEmpty(_ entry: JournalEntry, at now: Date) throws -> Bool {
-        let hasBody = !entry.bodyMarkdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        guard !hasBody, entry.tagIDs.isEmpty, let dayKey = DayKey(rawValue: entry.dayKey) else {
+    private func pruneIfEmpty(
+        _ entry: JournalEntry,
+        bodyMarkdown: String,
+        tagIDs: [UUID],
+        at now: Date
+    ) throws -> Bool {
+        let hasBody = !bodyMarkdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard !hasBody, tagIDs.isEmpty, let dayKey = DayKey(rawValue: entry.dayKey) else {
             return false
         }
         let hasMood = try bodyService.metric(kind: .mood, on: dayKey) != nil
         guard !hasMood else { return false }
+        entry.bodyMarkdown = bodyMarkdown
+        entry.tagIDs = tagIDs
         StoreHelpers.softDelete(entry, at: now, deviceID: deviceID)
         return true
     }
