@@ -277,9 +277,14 @@ struct BodyMetricEditorSheet: View {
 
     private func deleteEntry() {
         validationError = nil
-        let service = BodyService(context: modelContext, deviceID: deviceID)
         do {
-            try service.deleteMetric(kind: target.kind, on: dayKey)
+            if target.kind == .mood {
+                let journal = JournalService(context: modelContext, deviceID: deviceID)
+                try journal.clearMood(on: dayKey)
+            } else {
+                let service = BodyService(context: modelContext, deviceID: deviceID)
+                try service.deleteMetric(kind: target.kind, on: dayKey)
+            }
             dismiss()
         } catch let error as LocalizedError {
             validationError = error.errorDescription ?? StoreError.saveFailed.errorDescription

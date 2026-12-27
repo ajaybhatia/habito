@@ -94,6 +94,17 @@ final class JournalService {
         )
     }
 
+    func clearMood(on dayKey: DayKey) throws {
+        let existing = try entry(on: dayKey)
+        _ = try saveEntry(
+            dayKey: dayKey,
+            bodyMarkdown: existing?.bodyMarkdown ?? "",
+            tagIDs: existing?.tagIDs ?? [],
+            mood: nil,
+            clearMoodIfNil: true
+        )
+    }
+
     @discardableResult
     func appendText(_ text: String, on dayKey: DayKey) throws -> JournalEntry {
         let now = try validateDateAndNow(dayKey)
