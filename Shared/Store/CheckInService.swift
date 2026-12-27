@@ -73,7 +73,7 @@ final class CheckInService {
             )
             context.insert(row)
         }
-        try StoreHelpers.saveOrRollback(context)
+        try saveAndNotify()
         return row
     }
 
@@ -161,7 +161,7 @@ final class CheckInService {
             )
             context.insert(row)
         }
-        try StoreHelpers.saveOrRollback(context)
+        try saveAndNotify()
         return row
     }
 
@@ -207,7 +207,7 @@ final class CheckInService {
             )
             context.insert(row)
         }
-        try StoreHelpers.saveOrRollback(context)
+        try saveAndNotify()
         return row
     }
 
@@ -256,7 +256,7 @@ final class CheckInService {
                 )
             }
         }
-        try StoreHelpers.saveOrRollback(context)
+        try saveAndNotify()
     }
 
     func markRoutineNotDone(habitID: UUID, on dayKey: DayKey) throws {
@@ -278,7 +278,7 @@ final class CheckInService {
             row.done = false
             StoreHelpers.softDelete(row, at: now, deviceID: deviceID)
         }
-        try StoreHelpers.saveOrRollback(context)
+        try saveAndNotify()
     }
 
     // MARK: - Notes
@@ -297,7 +297,7 @@ final class CheckInService {
         }
         existing.note = normalizedNote
         StoreHelpers.stamp(existing, at: now, deviceID: deviceID)
-        try StoreHelpers.saveOrRollback(context)
+        try saveAndNotify()
         return existing
     }
 
@@ -318,7 +318,7 @@ final class CheckInService {
             guard let existing, existing.deletedAt == nil else { return nil }
             existing.value = 0
             StoreHelpers.softDelete(existing, at: now, deviceID: deviceID)
-            try StoreHelpers.saveOrRollback(context)
+            try saveAndNotify()
             return existing
         }
 
@@ -345,8 +345,13 @@ final class CheckInService {
             )
             context.insert(row)
         }
-        try StoreHelpers.saveOrRollback(context)
+        try saveAndNotify()
         return row
+    }
+
+    private func saveAndNotify() throws {
+        try StoreHelpers.saveOrRollback(context)
+        HabitoDataChange.post(.checkIn, sender: self)
     }
 
     private func validateDateAndNow(_ dayKey: DayKey) throws -> Date {

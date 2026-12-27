@@ -477,6 +477,46 @@ nonisolated final class Inc6JourneysTests: XCTestCase {
         )
     }
 
+    // MARK: - J6 Medication editor discard guard
+
+    @MainActor
+    func testInc6_medicationEditorDiscardGuard() {
+        let app = JourneyHelpers.launchApp(arguments: [JourneyLaunch.resetFlag])
+        openMedications(in: app)
+
+        let addButton = JourneyHelpers.element("medications.addButton", in: app)
+        XCTAssertTrue(addButton.waitForExistence(timeout: 3), "Expected medications.addButton")
+        addButton.tap()
+
+        let nameField = JourneyHelpers.element("medications.editor.name", in: app)
+        XCTAssertTrue(nameField.waitForExistence(timeout: JourneyHelpers.defaultTimeout), "Expected medications.editor.name")
+        JourneyHelpers.replaceText(in: nameField, with: "Unsaved Med")
+
+        let cancelButton = app.navigationBars["New Medication"].buttons["Cancel"]
+        XCTAssertTrue(cancelButton.waitForExistence(timeout: 3), "Expected Cancel button in editor")
+        cancelButton.tap()
+
+        let alert = app.alerts["Discard Unsaved Changes?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3), "Expected discard confirmation for unsaved medication draft")
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(
+            JourneyHelpers.waitForPredicate(timeout: 3) {
+                !alert.exists && ((JourneyHelpers.element("medications.editor.name", in: app).value as? String) ?? "").contains("Unsaved Med")
+            },
+            "Expected medication draft to remain after cancelling discard"
+        )
+
+        cancelButton.tap()
+        XCTAssertTrue(alert.waitForExistence(timeout: 3), "Expected discard confirmation on second Cancel")
+        alert.buttons["Discard"].tap()
+        XCTAssertTrue(
+            JourneyHelpers.waitForPredicate(timeout: 5) {
+                !alert.exists && JourneyHelpers.element("medications.view", in: app).exists
+            },
+            "Expected editor to dismiss after discarding medication draft"
+        )
+    }
+
     // MARK: - Helpers
 
     @MainActor
@@ -536,7 +576,22 @@ nonisolated final class Inc6JourneysTests: XCTestCase {
         let saveButton = JourneyHelpers.element("medications.editor.save", in: app)
         XCTAssertTrue(saveButton.waitForExistence(timeout: 3), "Expected medications.editor.save")
         saveButton.tap()
+        allowNotificationPermissionIfPresent()
         XCTAssertTrue(JourneyHelpers.element("medications.view", in: app).waitForExistence(timeout: JourneyHelpers.defaultTimeout))
+    }
+
+    @MainActor
+    private func allowNotificationPermissionIfPresent() {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let alert = springboard.alerts.firstMatch
+        guard alert.waitForExistence(timeout: 1.5) else { return }
+        for title in ["Allow", "Don’t Allow", "Don't Allow"] {
+            let button = alert.buttons[title]
+            if button.exists {
+                button.tap()
+                return
+            }
+        }
     }
 
     @MainActor

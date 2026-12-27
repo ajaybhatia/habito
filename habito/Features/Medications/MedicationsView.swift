@@ -1,11 +1,13 @@
 import SwiftData
 import SwiftUI
+import UIKit
 
 struct MedicationsView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.appEnvironment) private var appEnvironment
     @Environment(\.scenePhase) private var scenePhase
     @Environment(RemindersCoordinator.self) private var reminders
+    @Environment(\.openURL) private var openURL
 
     @Query(
         filter: #Predicate<Medication> { $0.deletedAt == nil },
@@ -57,6 +59,9 @@ struct MedicationsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: HabitoSpacing.lg) {
+                if reminders.authorizationStatus == .denied {
+                    remindersDeniedBanner
+                }
                 dueDosesSection
                 adherenceSummaryCard
                 medicationsSection
@@ -78,6 +83,13 @@ struct MedicationsView: View {
         }
         .onAppear {
             refreshAll()
+        }
+        .task {
+            await reminders.refreshAuthorizationStatus()
+            if reminders.authorizationStatus == .notDetermined, medications.contains(where: \.isActive) {
+                _ = await reminders.requestAuthorizationIfNeeded()
+                await reminders.reconcile()
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
@@ -144,6 +156,33 @@ struct MedicationsView: View {
     }
 
     // MARK: - Due Doses
+
+    private var remindersDeniedBanner: some View {
+        VStack(alignment: .leading, spacing: HabitoSpacing.sm) {
+            Label {
+                Text("Notifications are turned off for Habito. Enable them in Settings to receive medication reminders.")
+                    .font(.footnote)
+                    .foregroundStyle(Color(.habitoTextPrimary))
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: "bell.slash.fill")
+                    .foregroundStyle(Color(.habitAmber))
+                    .accessibilityHidden(true)
+            }
+            .accessibilityIdentifier("medications.reminders.permissionBanner")
+
+            Button("Open Settings") {
+                guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+                openURL(url)
+            }
+            .font(.subheadline.weight(.semibold))
+            .frame(minHeight: HabitoMetrics.minTapTarget, alignment: .leading)
+            .accessibilityIdentifier("medications.reminders.openSettings")
+        }
+        .padding(HabitoSpacing.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .habitoSurface()
+    }
 
     private var dueDosesSection: some View {
         VStack(alignment: .leading, spacing: HabitoSpacing.md) {
