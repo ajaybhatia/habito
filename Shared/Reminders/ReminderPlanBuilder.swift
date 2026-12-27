@@ -331,7 +331,7 @@ nonisolated enum ReminderPlanBuilder {
                 ContentPrivacyRedactor.genericNotificationBody
             )
         }
-        let formattedDose = medication.doseAmount.formatted(.number.precision(.fractionLength(0...2)))
+        let formattedDose = MedicationDoseFormatting.amount(medication.doseAmount)
         return (
             medication.name,
             "Time for your dose: \(formattedDose) \(medication.doseUnit.displayName)."

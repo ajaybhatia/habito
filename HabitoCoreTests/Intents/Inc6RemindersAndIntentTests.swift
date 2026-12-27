@@ -390,6 +390,114 @@ struct Inc6RemindersAndIntentTests {
         #expect(pending.isEmpty)
     }
 
+    @Test func staleMedicationActionsIgnoredForPausedOrRemovedTimes() async throws {
+        let fx = try makeFixture()
+        let (defaults, suite) = try makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let center = InMemoryNotificationCenter(status: .authorized)
+        let settings = ReminderSettingsStore(defaults: defaults)
+        let scheduler = ReminderScheduler(
+            notificationCenter: center,
+            settingsStore: settings,
+            clock: fx.clock,
+            calendarProvider: { fx.calendar }
+        )
+        let checkInService = CheckInService(context: fx.context, clock: fx.clock, deviceID: "dev-inc6") { fx.calendar }
+        var changedCount = 0
+        let handler = ReminderActionHandler(
+            context: fx.context,
+            checkInService: checkInService,
+            medicationService: fx.medService,
+            scheduler: scheduler,
+            onDataChanged: { changedCount += 1 }
+        )
+        let med = try fx.medService.createMedication(
+            MedicationDraft(
+                name: "Magnesium",
+                doseAmount: 400,
+                doseUnit: .mg,
+                schedule: .daily,
+                timeMinutes: [8 * 60, 12 * 60]
+            )
+        )
+        let userInfo: (Int) -> [String: String] = { timeMinutes in
+            [
+                ReminderIdentifiers.userInfoMedicationID: med.id.uuidString,
+                ReminderIdentifiers.userInfoDayKey: fx.today.rawValue,
+                ReminderIdentifiers.userInfoTimeMinutes: String(timeMinutes),
+            ]
+        }
+        let doseCount: (Int) throws -> Int = { timeMinutes in
+            let doseID = MedicationDose.deterministicID(
+                medicationID: med.id,
+                dayKey: fx.today,
+                timeMinutes: timeMinutes
+            )
+            var descriptor = FetchDescriptor<MedicationDose>(
+                predicate: #Predicate { $0.id == doseID && $0.deletedAt == nil }
+            )
+            descriptor.fetchLimit = 1
+            return try fx.context.fetch(descriptor).isEmpty ? 0 : 1
+        }
+
+        // A delivered action for a paused medication is ignored and logs no dose.
+        _ = try fx.medService.pauseMedication(id: med.id)
+        let pausedResult = try await handler.handle(
+            actionIdentifier: ReminderIdentifiers.medTakenActionID,
+            userInfo: userInfo(12 * 60)
+        )
+        #expect(pausedResult == .ignored)
+        #expect(try doseCount(12 * 60) == 0)
+        #expect(changedCount == 0)
+
+        // A delivered action whose time was removed from the schedule is ignored.
+        _ = try fx.medService.resumeMedication(id: med.id)
+        _ = try fx.medService.updateMedication(
+            id: med.id,
+            MedicationDraft(
+                name: "Magnesium",
+                doseAmount: 400,
+                doseUnit: .mg,
+                schedule: .daily,
+                timeMinutes: [8 * 60]
+            )
+        )
+        let removedTimeResult = try await handler.handle(
+            actionIdentifier: ReminderIdentifiers.medTakenActionID,
+            userInfo: userInfo(12 * 60)
+        )
+        #expect(removedTimeResult == .ignored)
+        #expect(try doseCount(12 * 60) == 0)
+        #expect(changedCount == 0)
+
+        // An active medication at a scheduled time still logs the dose.
+        let validResult = try await handler.handle(
+            actionIdentifier: ReminderIdentifiers.medTakenActionID,
+            userInfo: userInfo(8 * 60)
+        )
+        #expect(validResult == .completed)
+        #expect(try doseCount(8 * 60) == 1)
+        #expect(changedCount == 1)
+    }
+
+    @Test func medicationDoseFormattingNeverGroupsAndDrivesReminderContent() {
+        #expect(MedicationDoseFormatting.amount(1000) == "1000")
+        #expect(MedicationDoseFormatting.amount(2.5) == "2.5")
+        #expect(MedicationDoseFormatting.amount(0.25) == "0.25")
+
+        let now = makeDate(year: 2026, month: 12, day: 21, hour: 6, minute: 0)
+        let med = makeMedicationSnapshot(
+            name: "Vitamin D",
+            doseAmount: 1000,
+            doseUnit: .mg,
+            createdAt: now
+        )
+        let content = ReminderPlanBuilder.medicationContent(for: med, isContentPrivacyEnabled: false)
+        #expect(content.body.contains("1000 mg"))
+        #expect(!content.body.contains("1,000"))
+    }
+
     // MARK: - AppendJournalIntent Service
 
     @Test func appendJournalAppendsAndReloadsWidgets() throws {

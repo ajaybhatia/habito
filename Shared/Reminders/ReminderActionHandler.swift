@@ -133,7 +133,10 @@ final class ReminderActionHandler {
             return .ignored
         }
 
-        guard let medication = try medicationService.medication(id: medicationID) else {
+        guard let medication = try medicationService.medication(id: medicationID),
+              medication.isActive,
+              medication.timeMinutes.contains(timeMinutes)
+        else {
             return .ignored
         }
 

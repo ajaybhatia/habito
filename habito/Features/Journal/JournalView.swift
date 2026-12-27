@@ -468,9 +468,7 @@ struct JournalView: View {
                 mood: draftMood,
                 clearMoodIfNil: draftMood == nil
             )
-            savedBody = draftBody
-            savedTagIDs = draftTagIDs
-            savedMood = draftMood
+            loadSelectedDay()
             statusMessage = "Entry saved."
         } catch {
             errorMessage = error.localizedDescription

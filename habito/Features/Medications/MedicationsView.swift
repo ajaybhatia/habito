@@ -265,7 +265,7 @@ struct MedicationsView: View {
                     .font(.body.weight(.medium))
                     .foregroundStyle(Color(.habitoTextPrimary))
                     .privacySensitive()
-                Text("\(MedicationTimeFormatting.string(minutes: item.timeMinutes, calendar: calendar)) • \(formatDoseAmount(item.medication))")
+                Text("\(MedicationTimeFormatting.string(minutes: item.timeMinutes, calendar: calendar)) • \(MedicationDoseFormatting.amount(item.medication.doseAmount)) \(item.medication.doseUnit.displayName)")
                     .font(.caption)
                     .foregroundStyle(Color(.habitoTextSecondary))
                     .privacySensitive()
@@ -437,7 +437,7 @@ struct MedicationsView: View {
                         }
                     }
 
-                    Text("\(formatDoseAmount(medication.snapshot)) • \(scheduleSummary(medication.snapshot))")
+                    Text("\(MedicationDoseFormatting.amount(medication.snapshot.doseAmount)) \(medication.snapshot.doseUnit.displayName) • \(scheduleSummary(medication.snapshot))")
                         .font(.caption)
                         .foregroundStyle(Color(.habitoTextSecondary))
                         .privacySensitive()
@@ -587,16 +587,6 @@ struct MedicationsView: View {
             return "Today, \(date.formatted(.dateTime.month(.abbreviated).day()))"
         }
         return date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
-    }
-
-    private func formatDoseAmount(_ medication: MedicationSnapshot) -> String {
-        let amount: String
-        if medication.doseAmount.rounded() == medication.doseAmount {
-            amount = String(format: "%.0f", medication.doseAmount)
-        } else {
-            amount = medication.doseAmount.formatted(.number.precision(.fractionLength(0...2)))
-        }
-        return "\(amount) \(medication.doseUnit.displayName)"
     }
 
     private func scheduleSummary(_ medication: MedicationSnapshot) -> String {
