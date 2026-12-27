@@ -1697,6 +1697,62 @@ struct Inc6DomainTests {
         #expect(try journal.entryDayKeys(year: 2026, month: 6) == [tagDay])
     }
 
+    @Test("Clearing mood from the body editor prunes empty journal entries and keeps body or tag entries")
+    func clearMoodFromBodyEditorPrunesAndKeeps() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let clock = MutableClock(Self.fixedNow)
+        let bodyService = BodyService(
+            context: context,
+            clock: clock,
+            deviceID: "dev-1",
+            calendarProvider: { Self.utcCalendar }
+        )
+        let journal = JournalService(
+            context: context,
+            bodyService: bodyService,
+            clock: clock,
+            deviceID: "dev-1",
+            calendarProvider: { Self.utcCalendar }
+        )
+        let tag = try journal.createOrFetchTag(name: "Mood Tag")
+
+        let emptyMoodDay = DayKey(year: 2026, month: 6, day: 10)
+        let whitespaceMoodDay = DayKey(year: 2026, month: 6, day: 11)
+        let bodyMoodDay = DayKey(year: 2026, month: 6, day: 12)
+        let tagMoodDay = DayKey(year: 2026, month: 6, day: 13)
+        let metricOnlyMoodDay = DayKey(year: 2026, month: 6, day: 14)
+
+        _ = try journal.saveEntry(dayKey: emptyMoodDay, bodyMarkdown: "", tagIDs: [], mood: 4)
+        _ = try journal.saveEntry(dayKey: whitespaceMoodDay, bodyMarkdown: " \n ", tagIDs: [], mood: 2)
+        _ = try journal.saveEntry(dayKey: bodyMoodDay, bodyMarkdown: "Kept body", tagIDs: [], mood: 3)
+        _ = try journal.saveEntry(dayKey: tagMoodDay, bodyMarkdown: "", tagIDs: [tag.id], mood: 5)
+        try bodyService.setMetric(kind: .mood, value: 3, on: metricOnlyMoodDay)
+
+        for day in [emptyMoodDay, whitespaceMoodDay] {
+            try journal.clearMood(on: day)
+            #expect(try journal.entry(on: day) == nil)
+            #expect(try bodyService.metric(kind: .mood, on: day) == nil)
+        }
+
+        try journal.clearMood(on: bodyMoodDay)
+        #expect(try journal.entry(on: bodyMoodDay)?.bodyMarkdown == "Kept body")
+        #expect(try journal.entry(on: bodyMoodDay)?.tagIDs.isEmpty == true)
+        #expect(try bodyService.metric(kind: .mood, on: bodyMoodDay) == nil)
+
+        try journal.clearMood(on: tagMoodDay)
+        #expect(try journal.entry(on: tagMoodDay)?.bodyMarkdown == "")
+        #expect(try journal.entry(on: tagMoodDay)?.tagIDs == [tag.id])
+        #expect(try bodyService.metric(kind: .mood, on: tagMoodDay) == nil)
+
+        try journal.clearMood(on: metricOnlyMoodDay)
+        #expect(try bodyService.metric(kind: .mood, on: metricOnlyMoodDay) == nil)
+        #expect(try journal.entry(on: metricOnlyMoodDay) == nil)
+
+        #expect(try journal.entryDayKeys(year: 2026, month: 6) == [bodyMoodDay, tagMoodDay])
+        #expect(Set(try journal.searchEntries(query: "").map(\.dayKey)) == [bodyMoodDay, tagMoodDay])
+    }
+
     @Test("JournalValidator boolean helpers match throwing validators at every boundary")
     func journalValidatorHelperBoundaries() {
         let bodyAtLimit = String(repeating: "😀", count: JournalValidator.bodyMaxLength)
