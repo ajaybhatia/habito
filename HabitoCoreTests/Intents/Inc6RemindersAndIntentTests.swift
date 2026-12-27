@@ -392,6 +392,7 @@ struct Inc6RemindersAndIntentTests {
 
     @Test func staleMedicationActionsIgnoredForPausedOrRemovedTimes() async throws {
         let fx = try makeFixture()
+        let calendar = fx.calendar
         let (defaults, suite) = try makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
 
@@ -401,9 +402,9 @@ struct Inc6RemindersAndIntentTests {
             notificationCenter: center,
             settingsStore: settings,
             clock: fx.clock,
-            calendarProvider: { fx.calendar }
+            calendarProvider: { calendar }
         )
-        let checkInService = CheckInService(context: fx.context, clock: fx.clock, deviceID: "dev-inc6") { fx.calendar }
+        let checkInService = CheckInService(context: fx.context, clock: fx.clock, deviceID: "dev-inc6") { calendar }
         var changedCount = 0
         let handler = ReminderActionHandler(
             context: fx.context,
