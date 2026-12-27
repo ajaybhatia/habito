@@ -15,6 +15,10 @@ nonisolated enum SyncCollection: String, CaseIterable, Codable, Sendable {
     case bodyGoals = "body_goals"
     case workouts = "workouts"
     case cycleDays = "cycle_days"
+    case medications = "medications"
+    case medicationDoses = "medication_doses"
+    case journalEntries = "journal_entries"
+    case journalTags = "journal_tags"
 }
 
 /// Shared ISO-8601 date codec with fractional-seconds support.
@@ -332,6 +336,160 @@ nonisolated struct CycleDayPayload: Codable, Equatable, Sendable {
     }
 }
 
+nonisolated struct MedicationPayload: Codable, Equatable, Sendable {
+    let name: String
+    let doseAmount: Double
+    let doseUnitRaw: String
+    let scheduleRaw: String
+    let weekdays: [Int]
+    let timeMinutes: [Int]
+    let notes: String?
+    let isActive: Bool
+    let pausedAt: Date?
+    let pausedPeriods: [PausedPeriod]
+    let createdAt: Date
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case doseAmount
+        case doseUnitRaw
+        case scheduleRaw
+        case weekdays
+        case timeMinutes
+        case notes
+        case isActive
+        case pausedAt
+        case pausedPeriods
+        case createdAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            name: try container.decode(String.self, forKey: .name),
+            doseAmount: try container.decode(Double.self, forKey: .doseAmount),
+            doseUnitRaw: try container.decode(String.self, forKey: .doseUnitRaw),
+            scheduleRaw: try container.decode(String.self, forKey: .scheduleRaw),
+            weekdays: try container.decode([Int].self, forKey: .weekdays),
+            timeMinutes: try container.decode([Int].self, forKey: .timeMinutes),
+            notes: try container.decodeIfPresent(String.self, forKey: .notes),
+            isActive: try container.decode(Bool.self, forKey: .isActive),
+            pausedAt: try container.decodeIfPresent(Date.self, forKey: .pausedAt),
+            pausedPeriods: try container.decodeIfPresent([PausedPeriod].self, forKey: .pausedPeriods) ?? [],
+            createdAt: try container.decode(Date.self, forKey: .createdAt)
+        )
+    }
+
+    init(
+        name: String,
+        doseAmount: Double,
+        doseUnitRaw: String,
+        scheduleRaw: String = MedicationSchedule.daily.rawValue,
+        weekdays: [Int] = [],
+        timeMinutes: [Int],
+        notes: String? = nil,
+        isActive: Bool = true,
+        pausedAt: Date? = nil,
+        pausedPeriods: [PausedPeriod] = [],
+        createdAt: Date
+    ) {
+        self.name = name
+        self.doseAmount = doseAmount
+        self.doseUnitRaw = doseUnitRaw
+        self.scheduleRaw = scheduleRaw
+        self.weekdays = weekdays
+        self.timeMinutes = timeMinutes
+        self.notes = notes
+        self.isActive = isActive
+        self.pausedAt = pausedAt
+        self.pausedPeriods = pausedPeriods
+        self.createdAt = createdAt
+    }
+}
+
+nonisolated struct MedicationDosePayload: Codable, Equatable, Sendable {
+    let medicationID: UUID
+    let dayKey: String
+    let timeMinutes: Int
+    let stateRaw: String
+    let reasonRaw: String?
+    let note: String?
+
+    init(
+        medicationID: UUID,
+        dayKey: String,
+        timeMinutes: Int,
+        stateRaw: String,
+        reasonRaw: String? = nil,
+        note: String? = nil
+    ) {
+        self.medicationID = medicationID
+        self.dayKey = dayKey
+        self.timeMinutes = timeMinutes
+        self.stateRaw = stateRaw
+        self.reasonRaw = reasonRaw
+        self.note = note
+    }
+}
+
+nonisolated struct JournalEntryPayload: Codable, Equatable, Sendable {
+    let dayKey: String
+    let bodyMarkdown: String
+    let tagIDs: [UUID]
+    let createdAt: Date
+
+    init(
+        dayKey: String,
+        bodyMarkdown: String = "",
+        tagIDs: [UUID] = [],
+        createdAt: Date
+    ) {
+        self.dayKey = dayKey
+        self.bodyMarkdown = bodyMarkdown
+        self.tagIDs = tagIDs
+        self.createdAt = createdAt
+    }
+}
+
+nonisolated struct JournalTagPayload: Codable, Equatable, Sendable {
+    let name: String
+    let normalizedName: String
+    let createdAt: Date
+
+    init(name: String, normalizedName: String, createdAt: Date) {
+        self.name = name
+        self.normalizedName = normalizedName
+        self.createdAt = createdAt
+    }
+}
+
+/// Medication & journal payload errors surfaced when a payload names an unknown enum case.
+nonisolated enum Inc6PayloadError: Error, Equatable, Sendable, LocalizedError {
+    case invalidDayKey
+    case invalidDoseUnit
+    case invalidSchedule
+    case invalidDoseState
+    case invalidSkipReason
+    case invalidPausedPeriods
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidDayKey:
+            "Date is not valid."
+        case .invalidDoseUnit:
+            "Medication dose unit is not valid."
+        case .invalidSchedule:
+            "Medication schedule is not valid."
+        case .invalidDoseState:
+            "Medication dose state is not valid."
+        case .invalidSkipReason:
+            "Medication skip reason is not valid."
+        case .invalidPausedPeriods:
+            "Medication paused periods are not valid."
+        }
+    }
+}
+
 /// Diet payload errors surfaced when a payload names an unknown enum case.
 nonisolated enum DietPayloadError: Error, Equatable, Sendable, LocalizedError {
     case invalidDayKey
@@ -457,6 +615,104 @@ nonisolated extension FoodGoalPayload {
     }
 }
 
+// MARK: - Medication & Journal Payload Validation
+
+nonisolated extension MedicationPayload {
+    /// Validates and normalizes with `MedicationValidator`, matching what local writes store.
+    func validated() throws -> MedicationPayload {
+        guard let doseUnit = MedicationDoseUnit(rawValue: doseUnitRaw) else {
+            throw Inc6PayloadError.invalidDoseUnit
+        }
+        guard let schedule = MedicationSchedule(rawValue: scheduleRaw) else {
+            throw Inc6PayloadError.invalidSchedule
+        }
+        let draft = try MedicationValidator.validate(
+            MedicationDraft(
+                name: name,
+                doseAmount: doseAmount,
+                doseUnit: doseUnit,
+                schedule: schedule,
+                weekdays: weekdays,
+                timeMinutes: timeMinutes,
+                notes: notes
+            )
+        )
+        guard pausedPeriods.count <= 400,
+              pausedPeriods.allSatisfy({ $0.start <= $0.end }) else {
+            throw Inc6PayloadError.invalidPausedPeriods
+        }
+        return MedicationPayload(
+            name: draft.name,
+            doseAmount: draft.doseAmount,
+            doseUnitRaw: draft.doseUnit.rawValue,
+            scheduleRaw: draft.schedule.rawValue,
+            weekdays: draft.weekdays,
+            timeMinutes: draft.timeMinutes,
+            notes: draft.notes,
+            isActive: isActive,
+            pausedAt: pausedAt,
+            pausedPeriods: pausedPeriods,
+            createdAt: createdAt
+        )
+    }
+}
+
+nonisolated extension MedicationDosePayload {
+    /// Validates and normalizes with `MedicationValidator`, matching what local writes store.
+    func validated() throws -> MedicationDosePayload {
+        guard DayKey(rawValue: dayKey) != nil else {
+            throw Inc6PayloadError.invalidDayKey
+        }
+        guard let state = MedicationDoseState(rawValue: stateRaw) else {
+            throw Inc6PayloadError.invalidDoseState
+        }
+        let parsedReason: MedicationSkipReason?
+        if let reasonRaw {
+            guard let reason = MedicationSkipReason(rawValue: reasonRaw) else {
+                throw Inc6PayloadError.invalidSkipReason
+            }
+            parsedReason = reason
+        } else {
+            parsedReason = nil
+        }
+        let validatedTime = try MedicationValidator.validateTimeMinutes(timeMinutes)
+        let validatedNote = try MedicationValidator.validateOptionalDoseNote(note)
+        let normalizedReason = state == .taken ? nil : parsedReason
+        return MedicationDosePayload(
+            medicationID: medicationID,
+            dayKey: dayKey,
+            timeMinutes: validatedTime,
+            stateRaw: state.rawValue,
+            reasonRaw: normalizedReason?.rawValue,
+            note: validatedNote
+        )
+    }
+}
+
+nonisolated extension JournalEntryPayload {
+    /// Validates and normalizes with `JournalValidator`, matching what local writes store.
+    func validated() throws -> JournalEntryPayload {
+        guard DayKey(rawValue: dayKey) != nil else {
+            throw Inc6PayloadError.invalidDayKey
+        }
+        let validatedBody = try JournalValidator.validateBody(bodyMarkdown)
+        return JournalEntryPayload(
+            dayKey: dayKey,
+            bodyMarkdown: validatedBody,
+            tagIDs: tagIDs,
+            createdAt: createdAt
+        )
+    }
+}
+
+nonisolated extension JournalTagPayload {
+    /// Validates and normalizes with `JournalValidator`, matching what local writes store.
+    func validated() throws -> JournalTagPayload {
+        let validated = try JournalValidator.validateTagName(name)
+        return JournalTagPayload(name: validated.name, normalizedName: validated.normalized, createdAt: createdAt)
+    }
+}
+
 // MARK: - Body, Workout & Cycle Payload Validation
 
 nonisolated extension BodyMetricPayload {
@@ -560,6 +816,10 @@ nonisolated enum SyncRecordPayload: Equatable, Sendable {
     case bodyGoal(BodyGoalPayload)
     case workout(WorkoutPayload)
     case cycleDay(CycleDayPayload)
+    case medication(MedicationPayload)
+    case medicationDose(MedicationDosePayload)
+    case journalEntry(JournalEntryPayload)
+    case journalTag(JournalTagPayload)
 
     var collection: SyncCollection {
         switch self {
@@ -575,6 +835,10 @@ nonisolated enum SyncRecordPayload: Equatable, Sendable {
         case .bodyGoal: .bodyGoals
         case .workout: .workouts
         case .cycleDay: .cycleDays
+        case .medication: .medications
+        case .medicationDose: .medicationDoses
+        case .journalEntry: .journalEntries
+        case .journalTag: .journalTags
         }
     }
 
@@ -592,6 +856,10 @@ nonisolated enum SyncRecordPayload: Equatable, Sendable {
         case .bodyGoal(let payload): try payload.encode(to: encoder)
         case .workout(let payload): try payload.encode(to: encoder)
         case .cycleDay(let payload): try payload.encode(to: encoder)
+        case .medication(let payload): try payload.encode(to: encoder)
+        case .medicationDose(let payload): try payload.encode(to: encoder)
+        case .journalEntry(let payload): try payload.encode(to: encoder)
+        case .journalTag(let payload): try payload.encode(to: encoder)
         }
     }
 
@@ -621,10 +889,18 @@ nonisolated enum SyncRecordPayload: Equatable, Sendable {
             .workout(try WorkoutPayload(from: decoder))
         case .cycleDays:
             .cycleDay(try CycleDayPayload(from: decoder))
+        case .medications:
+            .medication(try MedicationPayload(from: decoder))
+        case .medicationDoses:
+            .medicationDose(try MedicationDosePayload(from: decoder))
+        case .journalEntries:
+            .journalEntry(try JournalEntryPayload(from: decoder))
+        case .journalTags:
+            .journalTag(try JournalTagPayload(from: decoder))
         }
     }
 
-    /// Validates diet, body, workout, and cycle payloads before they are applied to the local store.
+    /// Validates diet, body, workout, cycle, medication, and journal payloads before they are applied to the local store.
     func validatedForApply() throws -> SyncRecordPayload {
         switch self {
         case .habitGroup, .habit, .routineStep, .habitCheckIn, .routineStepCheckIn:
@@ -643,6 +919,14 @@ nonisolated enum SyncRecordPayload: Equatable, Sendable {
             return .workout(try payload.validated())
         case .cycleDay(let payload):
             return .cycleDay(try payload.validated())
+        case .medication(let payload):
+            return .medication(try payload.validated())
+        case .medicationDose(let payload):
+            return .medicationDose(try payload.validated())
+        case .journalEntry(let payload):
+            return .journalEntry(try payload.validated())
+        case .journalTag(let payload):
+            return .journalTag(try payload.validated())
         }
     }
 }
@@ -1356,6 +1640,218 @@ nonisolated extension CycleDayPayload {
     }
 }
 
+nonisolated extension MedicationPayload {
+    init(model: Medication) {
+        self.init(
+            name: model.name,
+            doseAmount: model.doseAmount,
+            doseUnitRaw: model.doseUnitRaw,
+            scheduleRaw: model.scheduleRaw,
+            weekdays: model.weekdays,
+            timeMinutes: model.timeMinutes,
+            notes: model.notes,
+            isActive: model.isActive,
+            pausedAt: model.pausedAt,
+            pausedPeriods: model.pausedPeriods,
+            createdAt: model.createdAt
+        )
+    }
+
+    func toModel(
+        id: UUID,
+        updatedAt: Date,
+        deletedAt: Date? = nil,
+        isDirty: Bool,
+        modifiedByDeviceID: String
+    ) -> Medication {
+        Medication(
+            id: id,
+            name: name,
+            doseAmount: doseAmount,
+            doseUnitRaw: doseUnitRaw,
+            scheduleRaw: scheduleRaw,
+            weekdays: weekdays,
+            timeMinutes: timeMinutes,
+            notes: notes,
+            isActive: isActive,
+            pausedAt: pausedAt,
+            pausedPeriods: pausedPeriods,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt,
+            isDirty: isDirty,
+            modifiedByDeviceID: modifiedByDeviceID
+        )
+    }
+
+    func apply(
+        to model: Medication,
+        updatedAt: Date,
+        deletedAt: Date?,
+        isDirty: Bool,
+        modifiedByDeviceID: String
+    ) {
+        model.name = name
+        model.doseAmount = doseAmount
+        model.doseUnitRaw = doseUnitRaw
+        model.scheduleRaw = scheduleRaw
+        model.weekdays = weekdays
+        model.timeMinutes = timeMinutes
+        model.notes = notes
+        model.isActive = isActive
+        model.pausedAt = pausedAt
+        model.pausedPeriods = pausedPeriods
+        model.createdAt = createdAt
+        model.updatedAt = updatedAt
+        model.deletedAt = deletedAt
+        model.isDirty = isDirty
+        model.modifiedByDeviceID = modifiedByDeviceID
+    }
+}
+
+nonisolated extension MedicationDosePayload {
+    init(model: MedicationDose) {
+        self.init(
+            medicationID: model.medicationID,
+            dayKey: model.dayKey,
+            timeMinutes: model.timeMinutes,
+            stateRaw: model.stateRaw,
+            reasonRaw: model.reasonRaw,
+            note: model.note
+        )
+    }
+
+    func toModel(
+        id: UUID,
+        updatedAt: Date,
+        deletedAt: Date? = nil,
+        isDirty: Bool,
+        modifiedByDeviceID: String
+    ) -> MedicationDose {
+        MedicationDose(
+            id: id,
+            medicationID: medicationID,
+            dayKey: dayKey,
+            timeMinutes: timeMinutes,
+            stateRaw: stateRaw,
+            reasonRaw: reasonRaw,
+            note: note,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt,
+            isDirty: isDirty,
+            modifiedByDeviceID: modifiedByDeviceID
+        )
+    }
+
+    func apply(
+        to model: MedicationDose,
+        updatedAt: Date,
+        deletedAt: Date?,
+        isDirty: Bool,
+        modifiedByDeviceID: String
+    ) {
+        model.medicationID = medicationID
+        model.dayKey = dayKey
+        model.timeMinutes = timeMinutes
+        model.stateRaw = stateRaw
+        model.reasonRaw = reasonRaw
+        model.note = note
+        model.updatedAt = updatedAt
+        model.deletedAt = deletedAt
+        model.isDirty = isDirty
+        model.modifiedByDeviceID = modifiedByDeviceID
+    }
+}
+
+nonisolated extension JournalEntryPayload {
+    init(model: JournalEntry) {
+        self.init(
+            dayKey: model.dayKey,
+            bodyMarkdown: model.bodyMarkdown,
+            tagIDs: model.tagIDs,
+            createdAt: model.createdAt
+        )
+    }
+
+    func toModel(
+        id: UUID,
+        updatedAt: Date,
+        deletedAt: Date? = nil,
+        isDirty: Bool,
+        modifiedByDeviceID: String
+    ) -> JournalEntry {
+        JournalEntry(
+            id: id,
+            dayKey: dayKey,
+            bodyMarkdown: bodyMarkdown,
+            tagIDs: tagIDs,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt,
+            isDirty: isDirty,
+            modifiedByDeviceID: modifiedByDeviceID
+        )
+    }
+
+    func apply(
+        to model: JournalEntry,
+        updatedAt: Date,
+        deletedAt: Date?,
+        isDirty: Bool,
+        modifiedByDeviceID: String
+    ) {
+        model.dayKey = dayKey
+        model.bodyMarkdown = bodyMarkdown
+        model.tagIDs = tagIDs
+        model.createdAt = createdAt
+        model.updatedAt = updatedAt
+        model.deletedAt = deletedAt
+        model.isDirty = isDirty
+        model.modifiedByDeviceID = modifiedByDeviceID
+    }
+}
+
+nonisolated extension JournalTagPayload {
+    init(model: JournalTag) {
+        self.init(name: model.name, normalizedName: model.normalizedName, createdAt: model.createdAt)
+    }
+
+    func toModel(
+        id: UUID,
+        updatedAt: Date,
+        deletedAt: Date? = nil,
+        isDirty: Bool,
+        modifiedByDeviceID: String
+    ) -> JournalTag {
+        JournalTag(
+            id: id,
+            name: name,
+            normalizedName: normalizedName,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt,
+            isDirty: isDirty,
+            modifiedByDeviceID: modifiedByDeviceID
+        )
+    }
+
+    func apply(
+        to model: JournalTag,
+        updatedAt: Date,
+        deletedAt: Date?,
+        isDirty: Bool,
+        modifiedByDeviceID: String
+    ) {
+        model.name = name
+        model.normalizedName = normalizedName
+        model.createdAt = createdAt
+        model.updatedAt = updatedAt
+        model.deletedAt = deletedAt
+        model.isDirty = isDirty
+        model.modifiedByDeviceID = modifiedByDeviceID
+    }
+}
+
 nonisolated extension SyncRecordEnvelope {
     init(model: HabitGroup, serverSeq: Int64? = nil) {
         self.init(
@@ -1494,6 +1990,54 @@ nonisolated extension SyncRecordEnvelope {
             collection: .cycleDays,
             id: model.id,
             data: .cycleDay(CycleDayPayload(model: model)),
+            updatedAt: model.updatedAt,
+            deviceID: model.modifiedByDeviceID,
+            deletedAt: model.deletedAt,
+            serverSeq: serverSeq
+        )
+    }
+
+    init(model: Medication, serverSeq: Int64? = nil) {
+        self.init(
+            collection: .medications,
+            id: model.id,
+            data: .medication(MedicationPayload(model: model)),
+            updatedAt: model.updatedAt,
+            deviceID: model.modifiedByDeviceID,
+            deletedAt: model.deletedAt,
+            serverSeq: serverSeq
+        )
+    }
+
+    init(model: MedicationDose, serverSeq: Int64? = nil) {
+        self.init(
+            collection: .medicationDoses,
+            id: model.id,
+            data: .medicationDose(MedicationDosePayload(model: model)),
+            updatedAt: model.updatedAt,
+            deviceID: model.modifiedByDeviceID,
+            deletedAt: model.deletedAt,
+            serverSeq: serverSeq
+        )
+    }
+
+    init(model: JournalEntry, serverSeq: Int64? = nil) {
+        self.init(
+            collection: .journalEntries,
+            id: model.id,
+            data: .journalEntry(JournalEntryPayload(model: model)),
+            updatedAt: model.updatedAt,
+            deviceID: model.modifiedByDeviceID,
+            deletedAt: model.deletedAt,
+            serverSeq: serverSeq
+        )
+    }
+
+    init(model: JournalTag, serverSeq: Int64? = nil) {
+        self.init(
+            collection: .journalTags,
+            id: model.id,
+            data: .journalTag(JournalTagPayload(model: model)),
             updatedAt: model.updatedAt,
             deviceID: model.modifiedByDeviceID,
             deletedAt: model.deletedAt,

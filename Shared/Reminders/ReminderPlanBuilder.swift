@@ -9,6 +9,8 @@ nonisolated enum ReminderPlanBuilder {
         steps: [StepSnapshot] = [],
         checkIns: [CheckInSnapshot],
         stepCheckIns: [StepCheckInSnapshot] = [],
+        medications: [MedicationSnapshot] = [],
+        medicationDoses: [MedicationDoseSnapshot] = [],
         reminderTimesByHabit: [UUID: [ReminderTime]],
         digestSettings: DigestSettings,
         existingSnoozes: [ScheduledReminder] = [],
@@ -19,11 +21,51 @@ nonisolated enum ReminderPlanBuilder {
         let today = DayKey.dayKey(for: now, calendar: calendar)
         let activeHabits = habits.filter { $0.deletedAt == nil }
         let habitsByID = Dictionary(uniqueKeysWithValues: activeHabits.map { ($0.id, $0) })
+        let activeMedications = medications.filter {
+            $0.deletedAt == nil && $0.isActive && $0.pausedAt == nil
+        }
+        let medicationsByID = Dictionary(uniqueKeysWithValues: activeMedications.map { ($0.id, $0) })
+        let loggedDoseKeys = Set(
+            medicationDoses
+                .filter { $0.deletedAt == nil }
+                .map { "\($0.medicationID.uuidString)|\($0.dayKey.rawValue)|\($0.timeMinutes)" }
+        )
 
         var planned: [ScheduledReminder] = []
 
-        // Retain future snoozes only for active, still-incomplete habits.
+        // Retain future snoozes only for active, still-incomplete habits and medications.
         for snooze in existingSnoozes where snooze.isSnooze && snooze.fireDate > now {
+            if let medIDString = snooze.userInfo[ReminderIdentifiers.userInfoMedicationID],
+               let medID = UUID(uuidString: medIDString),
+               let dayString = snooze.userInfo[ReminderIdentifiers.userInfoDayKey],
+               let dayKey = DayKey(rawValue: dayString),
+               let timeString = snooze.userInfo[ReminderIdentifiers.userInfoTimeMinutes],
+               let timeMinutes = Int(timeString)
+            {
+                guard let medication = medicationsByID[medID],
+                      medication.isScheduled(on: dayKey, calendar: calendar),
+                      !loggedDoseKeys.contains("\(medID.uuidString)|\(dayKey.rawValue)|\(timeMinutes)")
+                else {
+                    continue
+                }
+                let content = medicationContent(
+                    for: medication,
+                    isContentPrivacyEnabled: isContentPrivacyEnabled
+                )
+                planned.append(
+                    ScheduledReminder(
+                        id: snooze.id,
+                        title: content.title,
+                        body: content.body,
+                        fireDate: snooze.fireDate,
+                        categoryIdentifier: snooze.categoryIdentifier,
+                        userInfo: snooze.userInfo,
+                        isSnooze: true
+                    )
+                )
+                continue
+            }
+
             guard let idString = snooze.userInfo[ReminderIdentifiers.userInfoHabitID],
                   let habitID = UUID(uuidString: idString),
                   let habit = habitsByID[habitID],
@@ -120,6 +162,51 @@ nonisolated enum ReminderPlanBuilder {
                 }
             }
 
+            var medicationDueCount = 0
+            var medicationRemainingCount = 0
+
+            for medication in activeMedications where medication.isScheduled(on: dayKey, calendar: calendar) {
+                let uniqueTimes = Array(Set(medication.timeMinutes)).sorted()
+                for timeMinutes in uniqueTimes {
+                    medicationDueCount += 1
+                    let key = "\(medication.id.uuidString)|\(dayKey.rawValue)|\(timeMinutes)"
+                    guard !loggedDoseKeys.contains(key) else { continue }
+                    medicationRemainingCount += 1
+
+                    let fireDate = MedicationValidator.occurrenceDate(
+                        dayKey: dayKey,
+                        timeMinutes: timeMinutes,
+                        calendar: calendar
+                    )
+                    guard fireDate > now else { continue }
+
+                    let content = medicationContent(
+                        for: medication,
+                        isContentPrivacyEnabled: isContentPrivacyEnabled
+                    )
+                    planned.append(
+                        ScheduledReminder(
+                            id: ReminderIdentifiers.medicationID(
+                                medicationID: medication.id,
+                                dayKey: dayKey,
+                                timeMinutes: timeMinutes
+                            ),
+                            title: content.title,
+                            body: content.body,
+                            fireDate: fireDate,
+                            categoryIdentifier: ReminderIdentifiers.medicationCategoryID,
+                            userInfo: [
+                                ReminderIdentifiers.userInfoMedicationID: medication.id.uuidString,
+                                ReminderIdentifiers.userInfoDayKey: dayKey.rawValue,
+                                ReminderIdentifiers.userInfoTimeMinutes: String(timeMinutes),
+                                ReminderIdentifiers.userInfoIsSnooze: "false",
+                            ],
+                            isSnooze: false
+                        )
+                    )
+                }
+            }
+
             if digestSettings.isAnyEnabled {
                 let dueCount = dueHabits.count
                 let remainingCount = remainingHabits.count
@@ -131,6 +218,8 @@ nonisolated enum ReminderPlanBuilder {
                             period: "Morning digest",
                             dueCount: dueCount,
                             remainingCount: remainingCount,
+                            medicationDueCount: medicationDueCount,
+                            medicationRemainingCount: medicationRemainingCount,
                             isContentPrivacyEnabled: isContentPrivacyEnabled
                         )
                         planned.append(
@@ -157,6 +246,8 @@ nonisolated enum ReminderPlanBuilder {
                             period: "Evening digest",
                             dueCount: dueCount,
                             remainingCount: remainingCount,
+                            medicationDueCount: medicationDueCount,
+                            medicationRemainingCount: medicationRemainingCount,
                             isContentPrivacyEnabled: isContentPrivacyEnabled
                         )
                         planned.append(
@@ -230,17 +321,61 @@ nonisolated enum ReminderPlanBuilder {
         return (habit.name, body)
     }
 
+    static func medicationContent(
+        for medication: MedicationSnapshot,
+        isContentPrivacyEnabled: Bool
+    ) -> (title: String, body: String) {
+        if isContentPrivacyEnabled {
+            return (
+                ContentPrivacyRedactor.genericNotificationTitle,
+                ContentPrivacyRedactor.genericNotificationBody
+            )
+        }
+        let formattedDose = MedicationDoseFormatting.amount(medication.doseAmount)
+        return (
+            medication.name,
+            "Time for your dose: \(formattedDose) \(medication.doseUnit.displayName)."
+        )
+    }
+
     static func digestContent(
         period: String,
         dueCount: Int,
         remainingCount: Int,
+        medicationDueCount: Int = 0,
+        medicationRemainingCount: Int = 0,
         isContentPrivacyEnabled: Bool
     ) -> (title: String, body: String) {
         let title = isContentPrivacyEnabled ? "Daily check-in" : period
-        if dueCount == 0 || remainingCount == 0 {
+        if medicationDueCount == 0 {
+            if dueCount == 0 || remainingCount == 0 {
+                return (title, "All clear — nothing remaining today.")
+            }
+            let itemWord = dueCount == 1 ? "item" : "items"
+            return (title, "\(remainingCount) of \(dueCount) \(itemWord) remaining today.")
+        }
+
+        if isContentPrivacyEnabled {
+            let totalDue = dueCount + medicationDueCount
+            let totalRemaining = remainingCount + medicationRemainingCount
+            if totalDue == 0 || totalRemaining == 0 {
+                return (title, "All clear — nothing remaining today.")
+            }
+            let itemWord = totalDue == 1 ? "item" : "items"
+            return (title, "\(totalRemaining) of \(totalDue) \(itemWord) remaining today.")
+        }
+
+        if remainingCount == 0 && medicationRemainingCount == 0 {
             return (title, "All clear — nothing remaining today.")
         }
+        let medWord = medicationDueCount == 1 ? "medication dose" : "medication doses"
+        if dueCount == 0 {
+            return (title, "\(medicationRemainingCount) of \(medicationDueCount) \(medWord) due today.")
+        }
         let itemWord = dueCount == 1 ? "item" : "items"
-        return (title, "\(remainingCount) of \(dueCount) \(itemWord) remaining today.")
+        return (
+            title,
+            "\(remainingCount) of \(dueCount) \(itemWord) remaining; \(medicationRemainingCount) of \(medicationDueCount) \(medWord) due today."
+        )
     }
 }

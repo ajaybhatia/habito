@@ -146,15 +146,20 @@ nonisolated enum ReminderIdentifiers {
     static let habitCategoryID = "HABITO_HABIT_ACTIONABLE"
     static let quitCategoryID = "HABITO_QUIT_ACTIONABLE"
     static let digestCategoryID = "HABITO_DIGEST"
+    static let medicationCategoryID = "MED_DOSE"
 
     static let markDoneActionID = "HABITO_ACTION_MARK_DONE"
     static let markCleanActionID = "HABITO_ACTION_MARK_CLEAN"
     static let snoozeOneHourActionID = "HABITO_ACTION_SNOOZE_1H"
+    static let medTakenActionID = "HABITO_MED_TAKEN"
+    static let medSkippedActionID = "HABITO_MED_SKIPPED"
 
     static let userInfoHabitID = "habitID"
     static let userInfoDayKey = "dayKey"
     static let userInfoKind = "kind"
     static let userInfoIsSnooze = "isSnooze"
+    static let userInfoMedicationID = "medicationID"
+    static let userInfoTimeMinutes = "timeMinutes"
 
     static func habitID(habitID: UUID, dayKey: DayKey, index: Int) -> String {
         "habit-\(habitID.uuidString)-\(dayKey.rawValue)-\(index)"
@@ -177,6 +182,33 @@ nonisolated enum ReminderIdentifiers {
             return "snooze-\(habitID.uuidString)-\(dayKey.rawValue)-"
         }
         return "snooze-\(habitID.uuidString)-"
+    }
+
+    static func medicationID(medicationID: UUID, dayKey: DayKey, timeMinutes: Int) -> String {
+        "med-\(medicationID.uuidString)-\(dayKey.rawValue)-\(timeMinutes)"
+    }
+
+    static func medicationSnoozeID(
+        medicationID: UUID,
+        dayKey: DayKey,
+        timeMinutes: Int,
+        timestamp: Date
+    ) -> String {
+        "med-snooze-\(medicationID.uuidString)-\(dayKey.rawValue)-\(timeMinutes)-\(Int(timestamp.timeIntervalSince1970))"
+    }
+
+    static func medicationSnoozePrefix(
+        medicationID: UUID,
+        dayKey: DayKey? = nil,
+        timeMinutes: Int? = nil
+    ) -> String {
+        if let dayKey, let timeMinutes {
+            return "med-snooze-\(medicationID.uuidString)-\(dayKey.rawValue)-\(timeMinutes)-"
+        }
+        if let dayKey {
+            return "med-snooze-\(medicationID.uuidString)-\(dayKey.rawValue)-"
+        }
+        return "med-snooze-\(medicationID.uuidString)-"
     }
 
     static func categoryID(for kind: HabitKind) -> String {
@@ -292,13 +324,34 @@ struct SystemNotificationCenter: NotificationCenterProtocol {
             intentIdentifiers: [],
             options: []
         )
+        let medTaken = UNNotificationAction(
+            identifier: ReminderIdentifiers.medTakenActionID,
+            title: "Taken",
+            options: []
+        )
+        let medSkipped = UNNotificationAction(
+            identifier: ReminderIdentifiers.medSkippedActionID,
+            title: "Skipped",
+            options: []
+        )
         let digestCategory = UNNotificationCategory(
             identifier: ReminderIdentifiers.digestCategoryID,
             actions: [],
             intentIdentifiers: [],
             options: []
         )
-        UNUserNotificationCenter.current().setNotificationCategories([habitCategory, quitCategory, digestCategory])
+        let medCategory = UNNotificationCategory(
+            identifier: ReminderIdentifiers.medicationCategoryID,
+            actions: [medTaken, medSkipped, snooze],
+            intentIdentifiers: [],
+            options: []
+        )
+        UNUserNotificationCenter.current().setNotificationCategories([
+            habitCategory,
+            quitCategory,
+            digestCategory,
+            medCategory,
+        ])
     }
 
     func pendingReminders() async -> [ScheduledReminder] {

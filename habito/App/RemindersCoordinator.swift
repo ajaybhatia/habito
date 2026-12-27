@@ -25,6 +25,7 @@ final class RemindersCoordinator: NSObject, UNUserNotificationCenterDelegate {
     let scheduler: ReminderScheduler
 
     private let notificationCenter: any NotificationCenterProtocol
+    private let authorizationController: ReminderAuthorizationController
     private let modelContainer: ModelContainer
     private let deviceID: String
     private var isConfigured = false
@@ -42,9 +43,14 @@ final class RemindersCoordinator: NSObject, UNUserNotificationCenterDelegate {
         self.settingsStore = settingsStore
         self.deviceID = deviceID
         self.notificationCenter = notificationCenter
-        self.scheduler = ReminderScheduler(
+        let scheduler = ReminderScheduler(
             notificationCenter: notificationCenter,
             settingsStore: settingsStore
+        )
+        self.scheduler = scheduler
+        self.authorizationController = ReminderAuthorizationController(
+            notificationCenter: notificationCenter,
+            scheduler: scheduler
         )
         self.digestSettings = settingsStore.digestSettings
         super.init()
@@ -66,22 +72,15 @@ final class RemindersCoordinator: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func refreshAuthorizationStatus() async {
-        authorizationStatus = await notificationCenter.authorizationStatus()
+        await authorizationController.refreshStatus()
+        authorizationStatus = authorizationController.status
     }
 
     @discardableResult
     func requestAuthorizationIfNeeded() async -> Bool {
-        await refreshAuthorizationStatus()
-        switch authorizationStatus {
-        case .authorized, .provisional, .ephemeral:
-            return true
-        case .denied:
-            return false
-        case .notDetermined:
-            let granted = await scheduler.requestAuthorization()
-            await refreshAuthorizationStatus()
-            return granted
-        }
+        let granted = await authorizationController.requestAuthorizationIfNeeded()
+        authorizationStatus = authorizationController.status
+        return granted
     }
 
     func updateDigestSettings(_ newSettings: DigestSettings) async {
@@ -136,12 +135,20 @@ final class RemindersCoordinator: NSObject, UNUserNotificationCenterDelegate {
         let stepCheckIns = ((try? context.fetch(
             FetchDescriptor<RoutineStepCheckIn>(predicate: #Predicate { $0.deletedAt == nil })
         )) ?? []).compactMap(\.snapshot)
+        let medications = ((try? context.fetch(
+            FetchDescriptor<Medication>(predicate: #Predicate { $0.deletedAt == nil })
+        )) ?? []).map(\.snapshot)
+        let medicationDoses = ((try? context.fetch(
+            FetchDescriptor<MedicationDose>(predicate: #Predicate { $0.deletedAt == nil })
+        )) ?? []).compactMap(\.snapshot)
 
         try? await scheduler.reconcile(
             habits: habits,
             steps: steps,
             checkIns: checkIns,
-            stepCheckIns: stepCheckIns
+            stepCheckIns: stepCheckIns,
+            medications: medications,
+            medicationDoses: medicationDoses
         )
     }
 
@@ -153,9 +160,14 @@ final class RemindersCoordinator: NSObject, UNUserNotificationCenterDelegate {
             context: modelContainer.mainContext,
             deviceID: deviceID
         )
+        let medicationService = MedicationService(
+            context: modelContainer.mainContext,
+            deviceID: deviceID
+        )
         let handler = ReminderActionHandler(
             context: modelContainer.mainContext,
             checkInService: checkInService,
+            medicationService: medicationService,
             scheduler: scheduler
         )
         if let result = try? await handler.handle(

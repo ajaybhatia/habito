@@ -483,6 +483,14 @@ nonisolated enum ExportArchiveValidator {
             .workout(try decoder.decode(WorkoutPayload.self, from: data))
         case .cycleDays:
             .cycleDay(try decoder.decode(CycleDayPayload.self, from: data))
+        case .medications:
+            .medication(try decoder.decode(MedicationPayload.self, from: data))
+        case .medicationDoses:
+            .medicationDose(try decoder.decode(MedicationDosePayload.self, from: data))
+        case .journalEntries:
+            .journalEntry(try decoder.decode(JournalEntryPayload.self, from: data))
+        case .journalTags:
+            .journalTag(try decoder.decode(JournalTagPayload.self, from: data))
         }
     }
 
@@ -549,6 +557,14 @@ nonisolated enum ExportArchiveValidator {
                 _ = try workout.validated()
             case .cycleDay(let cycleDay):
                 _ = try cycleDay.validated()
+            case .medication(let medication):
+                _ = try medication.validated()
+            case .medicationDose(let dose):
+                _ = try dose.validated()
+            case .journalEntry(let entry):
+                _ = try entry.validated()
+            case .journalTag(let tag):
+                _ = try tag.validated()
             }
             return nil
         } catch let error as ValidationError {
@@ -594,6 +610,13 @@ nonisolated enum ExportArchiveValidator {
                 message: error.errorDescription ?? "Record field validation failed."
             )
         } catch let error as BodyPayloadError {
+            return ArchiveValidationError(
+                code: .invalidRecordData,
+                collection: collection,
+                recordIndex: index,
+                message: error.errorDescription ?? "Record field validation failed."
+            )
+        } catch let error as Inc6PayloadError {
             return ArchiveValidationError(
                 code: .invalidRecordData,
                 collection: collection,
@@ -656,6 +679,18 @@ enum ExportArchiveService {
         let cycleDays = try context.fetch(
             FetchDescriptor<CycleDay>(predicate: #Predicate { $0.deletedAt == nil })
         )
+        let medications = try context.fetch(
+            FetchDescriptor<Medication>(predicate: #Predicate { $0.deletedAt == nil })
+        )
+        let medicationDoses = try context.fetch(
+            FetchDescriptor<MedicationDose>(predicate: #Predicate { $0.deletedAt == nil })
+        )
+        let journalEntries = try context.fetch(
+            FetchDescriptor<JournalEntry>(predicate: #Predicate { $0.deletedAt == nil })
+        )
+        let journalTags = try context.fetch(
+            FetchDescriptor<JournalTag>(predicate: #Predicate { $0.deletedAt == nil })
+        )
 
         let byID: (ExportRecord, ExportRecord) -> Bool = {
             $0.id.uuidString.lowercased() < $1.id.uuidString.lowercased()
@@ -697,6 +732,18 @@ enum ExportArchiveService {
                 .sorted(by: byID),
             SyncCollection.cycleDays.rawValue: cycleDays
                 .map { ExportRecord(id: $0.id, updatedAt: $0.updatedAt, payload: .cycleDay(CycleDayPayload(model: $0))) }
+                .sorted(by: byID),
+            SyncCollection.medications.rawValue: medications
+                .map { ExportRecord(id: $0.id, updatedAt: $0.updatedAt, payload: .medication(MedicationPayload(model: $0))) }
+                .sorted(by: byID),
+            SyncCollection.medicationDoses.rawValue: medicationDoses
+                .map { ExportRecord(id: $0.id, updatedAt: $0.updatedAt, payload: .medicationDose(MedicationDosePayload(model: $0))) }
+                .sorted(by: byID),
+            SyncCollection.journalEntries.rawValue: journalEntries
+                .map { ExportRecord(id: $0.id, updatedAt: $0.updatedAt, payload: .journalEntry(JournalEntryPayload(model: $0))) }
+                .sorted(by: byID),
+            SyncCollection.journalTags.rawValue: journalTags
+                .map { ExportRecord(id: $0.id, updatedAt: $0.updatedAt, payload: .journalTag(JournalTagPayload(model: $0))) }
                 .sorted(by: byID),
         ]
 
@@ -791,6 +838,18 @@ enum ExportArchiveService {
         let existingCycleDays = Dictionary(
             uniqueKeysWithValues: (try context.fetch(FetchDescriptor<CycleDay>())).map { ($0.id, $0) }
         )
+        let existingMedications = Dictionary(
+            uniqueKeysWithValues: (try context.fetch(FetchDescriptor<Medication>())).map { ($0.id, $0) }
+        )
+        let existingMedicationDoses = Dictionary(
+            uniqueKeysWithValues: (try context.fetch(FetchDescriptor<MedicationDose>())).map { ($0.id, $0) }
+        )
+        let existingJournalEntries = Dictionary(
+            uniqueKeysWithValues: (try context.fetch(FetchDescriptor<JournalEntry>())).map { ($0.id, $0) }
+        )
+        let existingJournalTags = Dictionary(
+            uniqueKeysWithValues: (try context.fetch(FetchDescriptor<JournalTag>())).map { ($0.id, $0) }
+        )
 
         if mode == .replace {
             let groupIDs = Set(archive.records(for: .habitGroups).map(\.id))
@@ -805,6 +864,10 @@ enum ExportArchiveService {
             let bodyGoalIDs = Set(archive.records(for: .bodyGoals).map(\.id))
             let workoutIDs = Set(archive.records(for: .workouts).map(\.id))
             let cycleDayIDs = Set(archive.records(for: .cycleDays).map(\.id))
+            let medicationIDs = Set(archive.records(for: .medications).map(\.id))
+            let medicationDoseIDs = Set(archive.records(for: .medicationDoses).map(\.id))
+            let journalEntryIDs = Set(archive.records(for: .journalEntries).map(\.id))
+            let journalTagIDs = Set(archive.records(for: .journalTags).map(\.id))
 
             softDeleted += softDeleteMissingActive(existingGroups, keeping: groupIDs, at: now, deviceID: deviceID)
             softDeleted += softDeleteMissingActive(existingHabits, keeping: habitIDs, at: now, deviceID: deviceID)
@@ -818,200 +881,271 @@ enum ExportArchiveService {
             softDeleted += softDeleteMissingActive(existingBodyGoals, keeping: bodyGoalIDs, at: now, deviceID: deviceID)
             softDeleted += softDeleteMissingActive(existingWorkouts, keeping: workoutIDs, at: now, deviceID: deviceID)
             softDeleted += softDeleteMissingActive(existingCycleDays, keeping: cycleDayIDs, at: now, deviceID: deviceID)
+            softDeleted += softDeleteMissingActive(existingMedications, keeping: medicationIDs, at: now, deviceID: deviceID)
+            softDeleted += softDeleteMissingActive(existingMedicationDoses, keeping: medicationDoseIDs, at: now, deviceID: deviceID)
+            softDeleted += softDeleteMissingActive(existingJournalEntries, keeping: journalEntryIDs, at: now, deviceID: deviceID)
+            softDeleted += softDeleteMissingActive(existingJournalTags, keeping: journalTagIDs, at: now, deviceID: deviceID)
         }
 
-        // Apply in dependency order: groups -> habits -> steps -> check-ins -> step check-ins -> diet records.
-        for record in archive.records(for: .habitGroups) {
-            guard case .habitGroup(let payload) = record.payload else { continue }
-            if let existing = existingGroups[record.id] {
-                if mode == .replace || record.updatedAt > existing.updatedAt {
-                    payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
-                    updated += 1
-                } else {
-                    skipped += 1
-                }
-            } else {
-                context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
-                inserted += 1
-            }
-        }
-
-        for record in archive.records(for: .habits) {
-            guard case .habit(let payload) = record.payload else { continue }
-            if let existing = existingHabits[record.id] {
-                if mode == .replace || record.updatedAt > existing.updatedAt {
-                    payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
-                    updated += 1
-                } else {
-                    skipped += 1
-                }
-            } else {
-                context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
-                inserted += 1
-            }
-        }
-
-        for record in archive.records(for: .routineSteps) {
-            guard case .routineStep(let payload) = record.payload else { continue }
-            if let existing = existingSteps[record.id] {
-                if mode == .replace || record.updatedAt > existing.updatedAt {
-                    payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
-                    updated += 1
-                } else {
-                    skipped += 1
-                }
-            } else {
-                context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
-                inserted += 1
-            }
-        }
-
-        for record in archive.records(for: .habitCheckIns) {
-            guard case .habitCheckIn(let payload) = record.payload else { continue }
-            if let existing = existingCheckIns[record.id] {
-                if mode == .replace || record.updatedAt > existing.updatedAt {
-                    payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
-                    updated += 1
-                } else {
-                    skipped += 1
-                }
-            } else {
-                context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
-                inserted += 1
-            }
-        }
-
-        for record in archive.records(for: .routineStepCheckIns) {
-            guard case .routineStepCheckIn(let payload) = record.payload else { continue }
-            if let existing = existingStepCheckIns[record.id] {
-                if mode == .replace || record.updatedAt > existing.updatedAt {
-                    payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
-                    updated += 1
-                } else {
-                    skipped += 1
-                }
-            } else {
-                context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
-                inserted += 1
-            }
-        }
-
-        for record in archive.records(for: .customFoods) {
-            guard case .customFood(let rawPayload) = record.payload else { continue }
-            let payload = try rawPayload.validated()
-            if let existing = existingCustomFoods[record.id] {
-                if mode == .replace || record.updatedAt > existing.updatedAt {
-                    payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
-                    updated += 1
-                } else {
-                    skipped += 1
-                }
-            } else {
-                context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
-                inserted += 1
-            }
-        }
-
-        for record in archive.records(for: .foodEntries) {
-            guard case .foodEntry(let rawPayload) = record.payload else { continue }
-            let payload = try rawPayload.validated()
-            if let existing = existingFoodEntries[record.id] {
-                if mode == .replace || record.updatedAt > existing.updatedAt {
-                    payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
-                    updated += 1
-                } else {
-                    skipped += 1
-                }
-            } else {
-                context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
-                inserted += 1
-            }
-        }
-
-        for record in archive.records(for: .foodGoals) {
-            guard case .foodGoal(let rawPayload) = record.payload else { continue }
-            let payload = try rawPayload.validated()
-            if let existing = existingFoodGoals[record.id] {
-                if mode == .replace || record.updatedAt > existing.updatedAt {
-                    payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
-                    updated += 1
-                } else {
-                    skipped += 1
-                }
-            } else {
-                context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
-                inserted += 1
-            }
-        }
-
-        for record in archive.records(for: .bodyMetrics) {
-            guard case .bodyMetric(let rawPayload) = record.payload else { continue }
-            let payload = try rawPayload.validated()
-            if let existing = existingBodyMetrics[record.id] {
-                if mode == .replace || record.updatedAt > existing.updatedAt {
-                    payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
-                    updated += 1
-                } else {
-                    skipped += 1
-                }
-            } else {
-                context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
-                inserted += 1
-            }
-        }
-
-        for record in archive.records(for: .bodyGoals) {
-            guard case .bodyGoal(let rawPayload) = record.payload else { continue }
-            let payload = try rawPayload.validated()
-            if let existing = existingBodyGoals[record.id] {
-                if mode == .replace || record.updatedAt > existing.updatedAt {
-                    payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
-                    updated += 1
-                } else {
-                    skipped += 1
-                }
-            } else {
-                context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
-                inserted += 1
-            }
-        }
-
-        for record in archive.records(for: .workouts) {
-            guard case .workout(let rawPayload) = record.payload else { continue }
-            let payload = try rawPayload.validated()
-            if let existing = existingWorkouts[record.id] {
-                if mode == .replace || record.updatedAt > existing.updatedAt {
-                    payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
-                    updated += 1
-                } else {
-                    skipped += 1
-                }
-            } else {
-                context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
-                inserted += 1
-            }
-        }
-
-        for record in archive.records(for: .cycleDays) {
-            guard case .cycleDay(let rawPayload) = record.payload else { continue }
-            let payload = try rawPayload.validated()
-            if let existing = existingCycleDays[record.id] {
-                if mode == .replace || record.updatedAt > existing.updatedAt {
-                    payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
-                    updated += 1
-                } else {
-                    skipped += 1
-                }
-            } else {
-                context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
-                inserted += 1
-            }
-        }
-
+        // Apply in dependency order: groups -> habits -> steps -> check-ins -> step check-ins -> diet/body/cycle/medication/journal records.
         do {
+            for record in archive.records(for: .habitGroups) {
+                guard case .habitGroup(let payload) = record.payload else { continue }
+                if let existing = existingGroups[record.id] {
+                    if mode == .replace || record.updatedAt > existing.updatedAt {
+                        payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
+                        updated += 1
+                    } else {
+                        skipped += 1
+                    }
+                } else {
+                    context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
+                    inserted += 1
+                }
+            }
+
+            for record in archive.records(for: .habits) {
+                guard case .habit(let payload) = record.payload else { continue }
+                if let existing = existingHabits[record.id] {
+                    if mode == .replace || record.updatedAt > existing.updatedAt {
+                        payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
+                        updated += 1
+                    } else {
+                        skipped += 1
+                    }
+                } else {
+                    context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
+                    inserted += 1
+                }
+            }
+
+            for record in archive.records(for: .routineSteps) {
+                guard case .routineStep(let payload) = record.payload else { continue }
+                if let existing = existingSteps[record.id] {
+                    if mode == .replace || record.updatedAt > existing.updatedAt {
+                        payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
+                        updated += 1
+                    } else {
+                        skipped += 1
+                    }
+                } else {
+                    context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
+                    inserted += 1
+                }
+            }
+
+            for record in archive.records(for: .habitCheckIns) {
+                guard case .habitCheckIn(let payload) = record.payload else { continue }
+                if let existing = existingCheckIns[record.id] {
+                    if mode == .replace || record.updatedAt > existing.updatedAt {
+                        payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
+                        updated += 1
+                    } else {
+                        skipped += 1
+                    }
+                } else {
+                    context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
+                    inserted += 1
+                }
+            }
+
+            for record in archive.records(for: .routineStepCheckIns) {
+                guard case .routineStepCheckIn(let payload) = record.payload else { continue }
+                if let existing = existingStepCheckIns[record.id] {
+                    if mode == .replace || record.updatedAt > existing.updatedAt {
+                        payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
+                        updated += 1
+                    } else {
+                        skipped += 1
+                    }
+                } else {
+                    context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
+                    inserted += 1
+                }
+            }
+
+            for record in archive.records(for: .customFoods) {
+                guard case .customFood(let rawPayload) = record.payload else { continue }
+                let payload = try rawPayload.validated()
+                if let existing = existingCustomFoods[record.id] {
+                    if mode == .replace || record.updatedAt > existing.updatedAt {
+                        payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
+                        updated += 1
+                    } else {
+                        skipped += 1
+                    }
+                } else {
+                    context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
+                    inserted += 1
+                }
+            }
+
+            for record in archive.records(for: .foodEntries) {
+                guard case .foodEntry(let rawPayload) = record.payload else { continue }
+                let payload = try rawPayload.validated()
+                if let existing = existingFoodEntries[record.id] {
+                    if mode == .replace || record.updatedAt > existing.updatedAt {
+                        payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
+                        updated += 1
+                    } else {
+                        skipped += 1
+                    }
+                } else {
+                    context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
+                    inserted += 1
+                }
+            }
+
+            for record in archive.records(for: .foodGoals) {
+                guard case .foodGoal(let rawPayload) = record.payload else { continue }
+                let payload = try rawPayload.validated()
+                if let existing = existingFoodGoals[record.id] {
+                    if mode == .replace || record.updatedAt > existing.updatedAt {
+                        payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
+                        updated += 1
+                    } else {
+                        skipped += 1
+                    }
+                } else {
+                    context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
+                    inserted += 1
+                }
+            }
+
+            for record in archive.records(for: .bodyMetrics) {
+                guard case .bodyMetric(let rawPayload) = record.payload else { continue }
+                let payload = try rawPayload.validated()
+                if let existing = existingBodyMetrics[record.id] {
+                    if mode == .replace || record.updatedAt > existing.updatedAt {
+                        payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
+                        updated += 1
+                    } else {
+                        skipped += 1
+                    }
+                } else {
+                    context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
+                    inserted += 1
+                }
+            }
+
+            for record in archive.records(for: .bodyGoals) {
+                guard case .bodyGoal(let rawPayload) = record.payload else { continue }
+                let payload = try rawPayload.validated()
+                if let existing = existingBodyGoals[record.id] {
+                    if mode == .replace || record.updatedAt > existing.updatedAt {
+                        payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
+                        updated += 1
+                    } else {
+                        skipped += 1
+                    }
+                } else {
+                    context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
+                    inserted += 1
+                }
+            }
+
+            for record in archive.records(for: .workouts) {
+                guard case .workout(let rawPayload) = record.payload else { continue }
+                let payload = try rawPayload.validated()
+                if let existing = existingWorkouts[record.id] {
+                    if mode == .replace || record.updatedAt > existing.updatedAt {
+                        payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
+                        updated += 1
+                    } else {
+                        skipped += 1
+                    }
+                } else {
+                    context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
+                    inserted += 1
+                }
+            }
+
+            for record in archive.records(for: .cycleDays) {
+                guard case .cycleDay(let rawPayload) = record.payload else { continue }
+                let payload = try rawPayload.validated()
+                if let existing = existingCycleDays[record.id] {
+                    if mode == .replace || record.updatedAt > existing.updatedAt {
+                        payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
+                        updated += 1
+                    } else {
+                        skipped += 1
+                    }
+                } else {
+                    context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
+                    inserted += 1
+                }
+            }
+
+            for record in archive.records(for: .medications) {
+                guard case .medication(let rawPayload) = record.payload else { continue }
+                let payload = try rawPayload.validated()
+                if let existing = existingMedications[record.id] {
+                    if mode == .replace || record.updatedAt > existing.updatedAt {
+                        payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
+                        updated += 1
+                    } else {
+                        skipped += 1
+                    }
+                } else {
+                    context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
+                    inserted += 1
+                }
+            }
+
+            for record in archive.records(for: .medicationDoses) {
+                guard case .medicationDose(let rawPayload) = record.payload else { continue }
+                let payload = try rawPayload.validated()
+                if let existing = existingMedicationDoses[record.id] {
+                    if mode == .replace || record.updatedAt > existing.updatedAt {
+                        payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
+                        updated += 1
+                    } else {
+                        skipped += 1
+                    }
+                } else {
+                    context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
+                    inserted += 1
+                }
+            }
+
+            for record in archive.records(for: .journalEntries) {
+                guard case .journalEntry(let rawPayload) = record.payload else { continue }
+                let payload = try rawPayload.validated()
+                if let existing = existingJournalEntries[record.id] {
+                    if mode == .replace || record.updatedAt > existing.updatedAt {
+                        payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
+                        updated += 1
+                    } else {
+                        skipped += 1
+                    }
+                } else {
+                    context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
+                    inserted += 1
+                }
+            }
+
+            for record in archive.records(for: .journalTags) {
+                guard case .journalTag(let rawPayload) = record.payload else { continue }
+                let payload = try rawPayload.validated()
+                if let existing = existingJournalTags[record.id] {
+                    if mode == .replace || record.updatedAt > existing.updatedAt {
+                        payload.apply(to: existing, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID)
+                        updated += 1
+                    } else {
+                        skipped += 1
+                    }
+                } else {
+                    context.insert(payload.toModel(id: record.id, updatedAt: record.updatedAt, deletedAt: nil, isDirty: true, modifiedByDeviceID: deviceID))
+                    inserted += 1
+                }
+            }
+
             try StoreHelpers.saveOrRollback(context)
         } catch let error as StoreError {
             throw ExportArchiveError.storeError(error)
+        } catch {
+            context.rollback()
+            throw error
         }
 
         return ImportSummary(

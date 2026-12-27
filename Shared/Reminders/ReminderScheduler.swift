@@ -37,6 +37,8 @@ actor ReminderScheduler {
         steps: [StepSnapshot] = [],
         checkIns: [CheckInSnapshot],
         stepCheckIns: [StepCheckInSnapshot] = [],
+        medications: [MedicationSnapshot] = [],
+        medicationDoses: [MedicationDoseSnapshot] = [],
         isContentPrivacyEnabled: Bool? = nil
     ) async throws {
         let status = await notificationCenter.authorizationStatus()
@@ -49,8 +51,11 @@ actor ReminderScheduler {
         let timesByHabit = settingsStore.allHabitReminderTimes()
         let pending = await notificationCenter.pendingReminders()
         let existingSnoozes = pending.filter(\.isSnooze)
+        let hasActiveMedications = medications.contains {
+            $0.deletedAt == nil && $0.isActive && $0.pausedAt == nil && !$0.timeMinutes.isEmpty
+        }
 
-        if !digestSettings.isAnyEnabled && timesByHabit.isEmpty && existingSnoozes.isEmpty {
+        if !digestSettings.isAnyEnabled && timesByHabit.isEmpty && existingSnoozes.isEmpty && !hasActiveMedications {
             await notificationCenter.removeAllPending()
             return
         }
@@ -64,6 +69,8 @@ actor ReminderScheduler {
             steps: steps,
             checkIns: checkIns,
             stepCheckIns: stepCheckIns,
+            medications: medications,
+            medicationDoses: medicationDoses,
             reminderTimesByHabit: timesByHabit,
             digestSettings: digestSettings,
             existingSnoozes: existingSnoozes,
@@ -122,6 +129,62 @@ actor ReminderScheduler {
 
     func cancelSnoozes(for habitID: UUID, on dayKey: DayKey? = nil) async {
         let prefix = ReminderIdentifiers.snoozePrefix(habitID: habitID, dayKey: dayKey)
+        let pending = await notificationCenter.pendingReminders()
+        let ids = pending.map(\.id).filter { $0.hasPrefix(prefix) }
+        if !ids.isEmpty {
+            await notificationCenter.removePending(withIdentifiers: ids)
+        }
+    }
+
+    @discardableResult
+    func scheduleMedicationSnooze(
+        medication: MedicationSnapshot,
+        dayKey: DayKey,
+        timeMinutes: Int,
+        isContentPrivacyEnabled: Bool? = nil
+    ) async throws -> ScheduledReminder? {
+        let status = await notificationCenter.authorizationStatus()
+        guard status.canDeliver else { return nil }
+
+        let fireDate = clock.now().addingTimeInterval(Self.snoozeInterval)
+        let privacy = isContentPrivacyEnabled ?? settingsStore.isContentPrivacyEnabled
+        let content = ReminderPlanBuilder.medicationContent(
+            for: medication,
+            isContentPrivacyEnabled: privacy
+        )
+        let reminder = ScheduledReminder(
+            id: ReminderIdentifiers.medicationSnoozeID(
+                medicationID: medication.id,
+                dayKey: dayKey,
+                timeMinutes: timeMinutes,
+                timestamp: fireDate
+            ),
+            title: content.title,
+            body: content.body,
+            fireDate: fireDate,
+            categoryIdentifier: ReminderIdentifiers.medicationCategoryID,
+            userInfo: [
+                ReminderIdentifiers.userInfoMedicationID: medication.id.uuidString,
+                ReminderIdentifiers.userInfoDayKey: dayKey.rawValue,
+                ReminderIdentifiers.userInfoTimeMinutes: String(timeMinutes),
+                ReminderIdentifiers.userInfoIsSnooze: "true",
+            ],
+            isSnooze: true
+        )
+        try await notificationCenter.add(reminder)
+        return reminder
+    }
+
+    func cancelMedicationSnoozes(
+        for medicationID: UUID,
+        on dayKey: DayKey? = nil,
+        timeMinutes: Int? = nil
+    ) async {
+        let prefix = ReminderIdentifiers.medicationSnoozePrefix(
+            medicationID: medicationID,
+            dayKey: dayKey,
+            timeMinutes: timeMinutes
+        )
         let pending = await notificationCenter.pendingReminders()
         let ids = pending.map(\.id).filter { $0.hasPrefix(prefix) }
         if !ids.isEmpty {

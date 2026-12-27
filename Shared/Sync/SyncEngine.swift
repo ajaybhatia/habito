@@ -115,7 +115,7 @@ actor SyncEngine {
         status = .idle
     }
 
-    /// Pushes all dirty records in FK-safe order (`HabitGroup`, `Habit`, `RoutineStep`, `HabitCheckIn`, `RoutineStepCheckIn`, `CustomFood`, `FoodEntry`, `FoodGoal`, `BodyMetric`, `BodyGoal`, `Workout`, `CycleDay`).
+    /// Pushes all dirty records in FK-safe order (`HabitGroup`, `Habit`, `RoutineStep`, `HabitCheckIn`, `RoutineStepCheckIn`, `CustomFood`, `FoodEntry`, `FoodGoal`, `BodyMetric`, `BodyGoal`, `Workout`, `CycleDay`, `Medication`, `MedicationDose`, `JournalTag`, `JournalEntry`).
     @discardableResult
     func pushDirtyRecords() async throws -> Int {
         let snapshots = try collectDirtySnapshots()
@@ -184,6 +184,12 @@ actor SyncEngine {
 
             if !page.hasMore {
                 break
+            }
+        }
+
+        if appliedTotal > 0 {
+            await MainActor.run {
+                HabitoDataChange.post(.syncPull, sender: self)
             }
         }
 
@@ -410,6 +416,62 @@ actor SyncEngine {
             ))
         }
 
+        let dirtyMedications = try modelContext.fetch(
+            FetchDescriptor<Medication>(predicate: #Predicate { $0.isDirty == true })
+        )
+        for medication in dirtyMedications {
+            let dto = try SyncRecordDTO(userID: userID, envelope: SyncRecordEnvelope(model: medication))
+            result.append(DirtySnapshot(
+                collection: .medications,
+                id: medication.id,
+                updatedAt: medication.updatedAt,
+                deviceID: medication.modifiedByDeviceID,
+                dto: dto
+            ))
+        }
+
+        let dirtyMedicationDoses = try modelContext.fetch(
+            FetchDescriptor<MedicationDose>(predicate: #Predicate { $0.isDirty == true })
+        )
+        for dose in dirtyMedicationDoses {
+            let dto = try SyncRecordDTO(userID: userID, envelope: SyncRecordEnvelope(model: dose))
+            result.append(DirtySnapshot(
+                collection: .medicationDoses,
+                id: dose.id,
+                updatedAt: dose.updatedAt,
+                deviceID: dose.modifiedByDeviceID,
+                dto: dto
+            ))
+        }
+
+        let dirtyJournalEntries = try modelContext.fetch(
+            FetchDescriptor<JournalEntry>(predicate: #Predicate { $0.isDirty == true })
+        )
+        for entry in dirtyJournalEntries {
+            let dto = try SyncRecordDTO(userID: userID, envelope: SyncRecordEnvelope(model: entry))
+            result.append(DirtySnapshot(
+                collection: .journalEntries,
+                id: entry.id,
+                updatedAt: entry.updatedAt,
+                deviceID: entry.modifiedByDeviceID,
+                dto: dto
+            ))
+        }
+
+        let dirtyJournalTags = try modelContext.fetch(
+            FetchDescriptor<JournalTag>(predicate: #Predicate { $0.isDirty == true })
+        )
+        for tag in dirtyJournalTags {
+            let dto = try SyncRecordDTO(userID: userID, envelope: SyncRecordEnvelope(model: tag))
+            result.append(DirtySnapshot(
+                collection: .journalTags,
+                id: tag.id,
+                updatedAt: tag.updatedAt,
+                deviceID: tag.modifiedByDeviceID,
+                dto: dto
+            ))
+        }
+
         return result
     }
 
@@ -488,6 +550,30 @@ actor SyncEngine {
                 }
             case .cycleDays:
                 if let model = try fetchCycleDay(id: snapshot.id),
+                   model.updatedAt == snapshot.updatedAt,
+                   model.modifiedByDeviceID == snapshot.deviceID {
+                    model.isDirty = false
+                }
+            case .medications:
+                if let model = try fetchMedication(id: snapshot.id),
+                   model.updatedAt == snapshot.updatedAt,
+                   model.modifiedByDeviceID == snapshot.deviceID {
+                    model.isDirty = false
+                }
+            case .medicationDoses:
+                if let model = try fetchMedicationDose(id: snapshot.id),
+                   model.updatedAt == snapshot.updatedAt,
+                   model.modifiedByDeviceID == snapshot.deviceID {
+                    model.isDirty = false
+                }
+            case .journalEntries:
+                if let model = try fetchJournalEntry(id: snapshot.id),
+                   model.updatedAt == snapshot.updatedAt,
+                   model.modifiedByDeviceID == snapshot.deviceID {
+                    model.isDirty = false
+                }
+            case .journalTags:
+                if let model = try fetchJournalTag(id: snapshot.id),
                    model.updatedAt == snapshot.updatedAt,
                    model.modifiedByDeviceID == snapshot.deviceID {
                     model.isDirty = false
@@ -813,6 +899,110 @@ actor SyncEngine {
                 ))
             }
             return true
+
+        case .medication(let medicationPayload):
+            if let existing = try fetchMedication(id: dto.id) {
+                guard SyncLWW.shouldApplyRemote(
+                    updatedAt: dto.updatedAt,
+                    deviceID: dto.deviceID,
+                    over: existing.updatedAt,
+                    deviceID: existing.modifiedByDeviceID
+                ) else { return false }
+                medicationPayload.apply(
+                    to: existing,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                )
+            } else {
+                modelContext.insert(medicationPayload.toModel(
+                    id: dto.id,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                ))
+            }
+            return true
+
+        case .medicationDose(let dosePayload):
+            if let existing = try fetchMedicationDose(id: dto.id) {
+                guard SyncLWW.shouldApplyRemote(
+                    updatedAt: dto.updatedAt,
+                    deviceID: dto.deviceID,
+                    over: existing.updatedAt,
+                    deviceID: existing.modifiedByDeviceID
+                ) else { return false }
+                dosePayload.apply(
+                    to: existing,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                )
+            } else {
+                modelContext.insert(dosePayload.toModel(
+                    id: dto.id,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                ))
+            }
+            return true
+
+        case .journalEntry(let entryPayload):
+            if let existing = try fetchJournalEntry(id: dto.id) {
+                guard SyncLWW.shouldApplyRemote(
+                    updatedAt: dto.updatedAt,
+                    deviceID: dto.deviceID,
+                    over: existing.updatedAt,
+                    deviceID: existing.modifiedByDeviceID
+                ) else { return false }
+                entryPayload.apply(
+                    to: existing,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                )
+            } else {
+                modelContext.insert(entryPayload.toModel(
+                    id: dto.id,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                ))
+            }
+            return true
+
+        case .journalTag(let tagPayload):
+            if let existing = try fetchJournalTag(id: dto.id) {
+                guard SyncLWW.shouldApplyRemote(
+                    updatedAt: dto.updatedAt,
+                    deviceID: dto.deviceID,
+                    over: existing.updatedAt,
+                    deviceID: existing.modifiedByDeviceID
+                ) else { return false }
+                tagPayload.apply(
+                    to: existing,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                )
+            } else {
+                modelContext.insert(tagPayload.toModel(
+                    id: dto.id,
+                    updatedAt: dto.updatedAt,
+                    deletedAt: dto.deletedAt,
+                    isDirty: false,
+                    modifiedByDeviceID: dto.deviceID
+                ))
+            }
+            return true
         }
     }
 
@@ -884,6 +1074,30 @@ actor SyncEngine {
 
     private func fetchCycleDay(id: UUID) throws -> CycleDay? {
         var descriptor = FetchDescriptor<CycleDay>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return try modelContext.fetch(descriptor).first
+    }
+
+    private func fetchMedication(id: UUID) throws -> Medication? {
+        var descriptor = FetchDescriptor<Medication>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return try modelContext.fetch(descriptor).first
+    }
+
+    private func fetchMedicationDose(id: UUID) throws -> MedicationDose? {
+        var descriptor = FetchDescriptor<MedicationDose>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return try modelContext.fetch(descriptor).first
+    }
+
+    private func fetchJournalEntry(id: UUID) throws -> JournalEntry? {
+        var descriptor = FetchDescriptor<JournalEntry>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return try modelContext.fetch(descriptor).first
+    }
+
+    private func fetchJournalTag(id: UUID) throws -> JournalTag? {
+        var descriptor = FetchDescriptor<JournalTag>(predicate: #Predicate { $0.id == id })
         descriptor.fetchLimit = 1
         return try modelContext.fetch(descriptor).first
     }

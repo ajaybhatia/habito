@@ -54,6 +54,11 @@ struct RootView: View {
                 }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .habitoDataDidChange)) { _ in
+            Task {
+                await reminders.reconcile()
+            }
+        }
     }
 
     private var mainShell: some View {
@@ -133,8 +138,7 @@ struct RootView: View {
         case .settings:
             SettingsView()
         case .journal:
-            // Unshipped sections are filtered out by AppSection.availableCases.
-            TodayView()
+            JournalView()
         }
     }
 }
