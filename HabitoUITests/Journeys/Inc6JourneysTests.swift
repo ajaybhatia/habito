@@ -10,7 +10,22 @@ nonisolated final class Inc6JourneysTests: XCTestCase {
     // MARK: - J1 Medications create, schedule, take & skip, adherence & persistence
 
     @MainActor
-    func testInc6_medicationsCreateScheduleTakeSkipAdherenceAndPersistence() {
+    func testInc6_medicationsCreateScheduleTakeSkipAdherenceAndPersistence() throws {
+        // Guard against midnight rollover and minute 00:00 (where two distinct past/current times do not exist).
+        let calendar = Calendar.current
+        let now = Date()
+        let components = calendar.dateComponents([.hour, .minute, .second], from: now)
+        let nowMinutes = (components.hour ?? 0) * 60 + (components.minute ?? 0)
+        let nowSecond = components.second ?? 0
+        if nowMinutes < 1 || nowMinutes >= 23 * 60 + 58 {
+            throw XCTSkip("Medication journey needs two distinct times on the same day away from midnight (now: \(String(format: "%02d:%02d:%02d", components.hour ?? 0, components.minute ?? 0, nowSecond)))")
+        }
+        let earlierTime = nowMinutes - 1
+        let latestTime = nowMinutes
+        XCTAssertNotEqual(earlierTime, latestTime, "Expected two distinct medication times")
+        let earlierLabel = String(format: "%02d:%02d", earlierTime / 60, earlierTime % 60)
+        let latestLabel = String(format: "%02d:%02d", latestTime / 60, latestTime % 60)
+
         var app = JourneyHelpers.launchApp(arguments: [JourneyLaunch.resetFlag])
         openMedications(in: app)
 
@@ -19,12 +34,7 @@ nonisolated final class Inc6JourneysTests: XCTestCase {
         XCTAssertTrue(nextDayButton.waitForExistence(timeout: JourneyHelpers.defaultTimeout), "Expected medications.date.next")
         XCTAssertFalse(nextDayButton.isEnabled, "Next day button must be disabled on Today")
 
-        // Create a daily medication with two times at or before the current minute so both are due right now.
-        let calendar = Calendar.current
-        let now = Date()
-        let nowMinutes = calendar.component(.hour, from: now) * 60 + calendar.component(.minute, from: now)
-        let earlierTime = max(0, nowMinutes - 1)
-        let latestTime = nowMinutes
+        // Create a daily medication with two distinct times at or before the current minute so both are due right now.
         createMedication(
             name: "Vitamin D",
             amount: "1000",
@@ -58,7 +68,7 @@ nonisolated final class Inc6JourneysTests: XCTestCase {
         // Mark first dose Taken -> adherence counts the logged dose (100%, 1/1 taken).
         let firstTakenButton = JourneyHelpers.elements(withPrefix: "medications.dose.taken.", in: app).element(boundBy: 0)
         XCTAssertTrue(firstTakenButton.waitForExistence(timeout: 3), "Expected first Taken button")
-        XCTAssertTrue(firstTakenButton.isEnabled, "Early dose (00:05) must not be disabled as future")
+        XCTAssertTrue(firstTakenButton.isEnabled, "Early dose (\(earlierLabel)) must not be disabled as future")
         firstTakenButton.tap()
 
         XCTAssertTrue(
@@ -72,7 +82,7 @@ nonisolated final class Inc6JourneysTests: XCTestCase {
         // Mark second dose Skipped with reason "Side Effect".
         let secondSkipButton = JourneyHelpers.elements(withPrefix: "medications.dose.skip.", in: app).element(boundBy: 1)
         XCTAssertTrue(secondSkipButton.waitForExistence(timeout: 3), "Expected second Skip button")
-        XCTAssertTrue(secondSkipButton.isEnabled, "Early dose (00:10) must not be disabled as future")
+        XCTAssertTrue(secondSkipButton.isEnabled, "Early dose (\(latestLabel)) must not be disabled as future")
         secondSkipButton.tap()
 
         let reasonPicker = JourneyHelpers.element("medications.skip.reason", in: app)
