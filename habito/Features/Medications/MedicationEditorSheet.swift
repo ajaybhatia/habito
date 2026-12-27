@@ -275,7 +275,7 @@ struct MedicationEditorSheet: View {
                 return
             }
             name = medication.name
-            doseAmountText = Self.formatAmount(medication.doseAmount)
+            doseAmountText = MedicationDoseFormatting.amount(medication.doseAmount)
             doseUnit = medication.doseUnit
             schedule = medication.schedule
             selectedWeekdays = Set(medication.weekdays)
@@ -332,13 +332,6 @@ struct MedicationEditorSheet: View {
         guard !trimmed.isEmpty else { return nil }
         let normalized = trimmed.replacingOccurrences(of: ",", with: ".")
         return Double(normalized)
-    }
-
-    private static func formatAmount(_ value: Double) -> String {
-        if value.rounded() == value {
-            return String(format: "%.0f", value)
-        }
-        return value.formatted(.number.grouping(.never).precision(.fractionLength(0...2)))
     }
 
     private static func defaultTimeDate(calendar: Calendar) -> Date {
