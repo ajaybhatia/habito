@@ -2,6 +2,10 @@ import Foundation
 import SwiftData
 import SwiftUI
 
+enum TodayRoute: Hashable {
+    case habits
+}
+
 struct TodayView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.appEnvironment) private var appEnvironment
@@ -10,7 +14,6 @@ struct TodayView: View {
     @Query private var activeHabits: [Habit]
 
     @State private var today = DayKey.dayKey(for: Date(), calendar: DayKey.isoCalendar())
-    @State private var showHabits = false
     @State private var errorMessage: String?
     @State private var successHapticTrigger = 0
 
@@ -28,7 +31,6 @@ struct TodayView: View {
         Group {
             if activeHabits.isEmpty {
                 TodayEmptyStateView(
-                    onAddHabit: { showHabits = true },
                     onSelectTemplate: createFromTemplate
                 )
             } else {
@@ -37,8 +39,11 @@ struct TodayView: View {
         }
         .background(Color(.habitoBackground))
         .navigationTitle("Today")
-        .navigationDestination(isPresented: $showHabits) {
-            habitsDestination()
+        .navigationDestination(for: TodayRoute.self) { route in
+            switch route {
+            case .habits:
+                habitsDestination()
+            }
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct TodayEmptyStateView: View {
-    let onAddHabit: () -> Void
     let onSelectTemplate: (StarterTemplate) -> Void
 
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 36
@@ -10,14 +9,19 @@ struct TodayEmptyStateView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: HabitoSpacing.xl) {
-                HabitoEmptyState(
-                    title: "No Habits Yet",
-                    systemImage: "checkmark.circle",
-                    description: "Create a habit or start in one tap with a template below.",
-                    actionTitle: "Add Habit",
-                    actionIdentifier: "today.empty.addHabit",
-                    action: onAddHabit
-                )
+                ContentUnavailableView {
+                    Label("No Habits Yet", systemImage: "checkmark.circle")
+                } description: {
+                    Text("Create a habit or start in one tap with a template below.")
+                } actions: {
+                    NavigationLink(value: TodayRoute.habits) {
+                        Text("Add Habit")
+                            .frame(minHeight: HabitoMetrics.minTapTarget)
+                            .padding(.horizontal, HabitoSpacing.sm)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("today.empty.addHabit")
+                }
                 .padding(.top, HabitoSpacing.lg)
 
                 VStack(alignment: .leading, spacing: HabitoSpacing.md) {
@@ -90,7 +94,7 @@ struct TodayEmptyStateView: View {
 
 #Preview {
     NavigationStack {
-        TodayEmptyStateView(onAddHabit: {}, onSelectTemplate: { _ in })
+        TodayEmptyStateView(onSelectTemplate: { _ in })
             .navigationTitle("Today")
     }
 }

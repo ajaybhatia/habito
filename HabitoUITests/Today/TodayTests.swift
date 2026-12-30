@@ -314,6 +314,34 @@ nonisolated final class TodayTests: XCTestCase {
         attachScreenshot(of: axApp, named: "today-ax5")
     }
 
+    @MainActor
+    func test_emptyAddHabitOpensHabitsAndStaysResponsive() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-habitoSeedReset"]
+        app.launch()
+
+        let addHabitButton = app.buttons["today.empty.addHabit"]
+        XCTAssertTrue(addHabitButton.waitForExistence(timeout: 5), "Expected today.empty.addHabit on empty Today screen")
+        addHabitButton.tap()
+
+        XCTAssertTrue(element("habits.view", in: app).waitForExistence(timeout: 5), "Expected habits.view after tapping Add Habit")
+        XCTAssertTrue(
+            app.buttons["New Habit"].waitForExistence(timeout: 3),
+            "Expected New Habit button on empty Habits screen"
+        )
+        let toolbarAdd = app.buttons["habits.addHabit"]
+        XCTAssertTrue(toolbarAdd.waitForExistence(timeout: 3), "Expected habits.addHabit toolbar button")
+        toolbarAdd.tap()
+        let nameField = element("habits.editor.name", in: app)
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5), "Expected New Habit editor sheet")
+        clearAndType("Stretch", into: nameField)
+        app.buttons["habits.editor.save"].tap()
+
+        // Saving the first habit flips activeHabits.isEmpty -> false; Habits must remain visible without popping.
+        XCTAssertTrue(app.staticTexts["Stretch"].waitForExistence(timeout: 5), "Expected saved habit in HabitsView")
+        XCTAssertTrue(element("habits.view", in: app).exists, "HabitsView must remain on screen after saving first habit")
+    }
+
     // MARK: - Helpers
 
     @MainActor
