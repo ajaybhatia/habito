@@ -1345,4 +1345,53 @@ struct DietAndIFCTTests {
         #expect(options.count == 4)
         #expect(options.allSatisfy { $0.isPreset })
     }
+
+    @Test func cookedDishesMergeIntoRepositoryAndMatchAliases() throws {
+        let foodsJSON = """
+        {
+          "meta": { "source": "ICMR-NIN" },
+          "foods": [
+            {
+              "code": "A001",
+              "name": "Wheat, whole",
+              "scientificName": null,
+              "localNames": ["Gehu"],
+              "group": "Cereals",
+              "tags": ["grain"],
+              "per100g": { "energyKcal": 320, "proteinG": 10.6, "carbsG": 64.7, "fatG": 1.5, "fibreG": 11.2 }
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+        let cookedJSON = """
+        {
+          "meta": { "source": "Curated cooked dishes" },
+          "foods": [
+            {
+              "code": "CD001",
+              "name": "Veg Dalia (Vegetable Broken Wheat Porridge)",
+              "scientificName": null,
+              "localNames": ["Veg Daliya"],
+              "group": "Cooked Indian Dishes",
+              "tags": ["breakfast", "dalia", "broken wheat"],
+              "per100g": { "energyKcal": 95, "proteinG": 2.9, "carbsG": 16.5, "fatG": 1.8, "fibreG": 3.0 }
+            }
+          ],
+          "measures": {
+            "CD001": [
+              { "name": "1 bowl", "grams": 250, "sourceNote": "Standard home bowl" }
+            ]
+          }
+        }
+        """.data(using: .utf8)!
+
+        let repo = try IFCTFoodRepository(foodsData: foodsJSON, cookedDishesData: cookedJSON)
+        #expect(repo.foods.count == 2)
+        #expect(repo.search("veg dalia").first?.code == "CD001")
+        #expect(repo.search("daliya").first?.code == "CD001")
+        #expect(repo.search("broken wheat").first?.code == "CD001")
+        let measures = repo.measureOptions(for: "CD001")
+        #expect(measures.first?.name == "1 bowl")
+        #expect(measures.first?.grams == 250)
+    }
 }

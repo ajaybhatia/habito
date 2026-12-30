@@ -104,3 +104,9 @@ nonisolated struct IFCTMeasuresEnvelope: Codable, Equatable, Sendable {
     let meta: IFCTDatasetMeta?
     let measures: [String: [IFCTMeasureEntry]]
 }
+
+nonisolated struct IFCTCookedDishesEnvelope: Codable, Equatable, Sendable {
+    let meta: IFCTDatasetMeta?
+    let foods: [IFCTFood]
+    let measures: [String: [IFCTMeasureEntry]]
+}

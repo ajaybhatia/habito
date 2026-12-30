@@ -1,0 +1,311 @@
+{
+  "meta": {
+    "source": "Curated common homemade cooked Indian dishes",
+    "note": "Approximate nutrition values per 100 g cooked weight for everyday home-style recipes; values vary with oil, ghee, and portion size."
+  },
+  "foods": [
+    {
+      "code": "CD001",
+      "name": "Veg Dalia (Vegetable Broken Wheat Porridge)",
+      "scientificName": null,
+      "localNames": ["Veg Daliya", "Vegetable Dalia", "Namkeen Dalia", "Broken Wheat Khichdi", "Fada Khichdi"],
+      "group": "Cooked Indian Dishes",
+      "tags": ["breakfast", "cooked", "dalia", "daliya", "broken wheat", "cracked wheat", "homemade", "indian", "porridge"],
+      "per100g": { "energyKcal": 95, "proteinG": 2.9, "carbsG": 16.5, "fatG": 1.8, "fibreG": 3.0 }
+    },
+    {
+      "code": "CD002",
+      "name": "Plain Dalia (Sweet Milk Broken Wheat)",
+      "scientificName": null,
+      "localNames": ["Meetha Dalia", "Milk Daliya", "Sweet Dalia"],
+      "group": "Cooked Indian Dishes",
+      "tags": ["breakfast", "cooked", "dalia", "daliya", "broken wheat", "milk", "sweet", "indian"],
+      "per100g": { "energyKcal": 110, "proteinG": 3.6, "carbsG": 18.2, "fatG": 2.5, "fibreG": 2.0 }
+    },
+    {
+      "code": "CD003",
+      "name": "Kanda Poha (Vegetable Flattened Rice)",
+      "scientificName": null,
+      "localNames": ["Poha", "Batata Poha", "Chivda", "Avalakki", "Atukulu"],
+      "group": "Cooked Indian Dishes",
+      "tags": ["breakfast", "cooked", "poha", "flattened rice", "homemade", "indian"],
+      "per100g": { "energyKcal": 130, "proteinG": 2.6, "carbsG": 22.0, "fatG": 3.5, "fibreG": 1.8 }
+    },
+    {
+      "code": "CD004",
+      "name": "Rava Upma (Semolina Porridge)",
+      "scientificName": null,
+      "localNames": ["Upma", "Sooji Upma", "Uppittu"],
+      "group": "Cooked Indian Dishes",
+      "tags": ["breakfast", "cooked", "upma", "rava", "sooji", "semolina", "indian"],
+      "per100g": { "energyKcal": 120, "proteinG": 3.0, "carbsG": 19.5, "fatG": 3.3, "fibreG": 1.5 }
+    },
+    {
+      "code": "CD005",
+      "name": "Moong Dal Khichdi",
+      "scientificName": null,
+      "localNames": ["Khichdi", "Dal Khichdi", "Khichuri", "Pongal"],
+      "group": "Cooked Indian Dishes",
+      "tags": ["lunch", "dinner", "cooked", "khichdi", "dal", "rice", "comfort", "indian"],
+      "per100g": { "energyKcal": 108, "proteinG": 3.8, "carbsG": 18.0, "fatG": 2.2, "fibreG": 2.0 }
+    },
+    {
+      "code": "CD006",
+      "name": "Dal Tadka (Cooked Yellow Lentils)",
+      "scientificName": null,
+      "localNames": ["Toor Dal", "Arhar Dal", "Yellow Dal", "Dal Fry"],
+      "group": "Cooked Indian Dishes",
+      "tags": ["lunch", "dinner", "cooked", "dal", "lentils", "protein", "indian"],
+      "per100g": { "energyKcal": 105, "proteinG": 4.9, "carbsG": 14.0, "fatG": 3.2, "fibreG": 3.1 }
+    },
+    {
+      "code": "CD007",
+      "name": "Moong Dal (Cooked Yellow Split)",
+      "scientificName": null,
+      "localNames": ["Moong Dal", "Dhuli Moong", "Pesara Pappu"],
+      "group": "Cooked Indian Dishes",
+      "tags": ["lunch", "dinner", "cooked", "dal", "moong", "protein", "indian"],
+      "per100g": { "energyKcal": 98, "proteinG": 5.4, "carbsG": 14.5, "fatG": 2.0, "fibreG": 2.8 }
+    },
+    {
+      "code": "CD008",
+      "name": "Chana Masala (Chickpea Curry)",
+      "scientificName": null,
+      "localNames": ["Chole", "Chana Curry", "Kabuli Chana"],
+      "group": "Cooked Indian Dishes",
+      "tags": ["lunch", "dinner", "cooked", "chana", "chole", "chickpea", "protein", "indian"],
+      "per100g": { "energyKcal": 135, "proteinG": 6.2, "carbsG": 19.0, "fatG": 3.9, "fibreG": 4.6 }
+    },
+    {
+      "code": "CD009",
+      "name": "Rajma Masala (Kidney Bean Curry)",
+      "scientificName": null,
+      "localNames": ["Rajma", "Rajma Curry"],
+      "group": "Cooked Indian Dishes",
+      "tags": ["lunch", "dinner", "cooked", "rajma", "kidney beans", "protein", "indian"],
+      "per100g": { "energyKcal": 122, "proteinG": 5.8, "carbsG": 17.5, "fatG": 3.2, "fibreG": 4.2 }
+    },
+    {
+      "code": "CD010",
+      "name": "Whole Wheat Roti (Chapati)",
+      "scientificName": null,
+      "localNames": ["Roti", "Chapati", "Phulka", "Fulka"],
+      "group": "Cooked Indian Dishes",
+      "tags": ["lunch", "dinner", "cooked", "roti", "chapati", "phulka", "wheat", "flatbread", "indian"],
+      "per100g": { "energyKcal": 240, "proteinG": 8.2, "carbsG": 45.0, "fatG": 2.5, "fibreG": 6.5 }
+    },
+    {
+      "code": "CD011",
+      "name": "Plain Wheat Paratha",
+      "scientificName": null,
+      "localNames": ["Paratha", "Tawa Paratha", "Sadha Paratha"],
+      "group": "Cooked Indian Dishes",
+      "tags": ["breakfast", "lunch", "cooked", "paratha", "wheat", "flatbread", "indian"],
+      "per100g": { "energyKcal": 285, "proteinG": 7.5, "carbsG": 42.0, "fatG": 9.8, "fibreG": 5.5 }
+    },
+    {
+      "code": "CD012",
+      "name": "Aloo Paratha (Potato Stuffed Flatbread)",
+      "scientificName": null,
+      "localNames": ["Aloo Paratha", "Aalu Paratha"],
+      "group": "Cooked Indian Dishes",
+      "tags": ["breakfast", "cooked", "paratha", "potato", "aloo", "indian"],
+      "per100g": { "energyKcal": 245, "proteinG": 5.4, "carbsG": 35.0, "fatG": 9.2, "fibreG": 3.8 }
+    },
+    {
+      "code": "CD013",
+      "name": "Idli (Steamed Rice Lentil Cake)",
+      "scientificName": null,
+      "localNames": ["Idli", "Steamed Idli"],
+      "group": "Cooked Indian Dishes",
+      "tags": ["breakfast", "cooked", "idli", "south indian", "steamed", "indian"],
+      "per100g": { "energyKcal": 145, "proteinG": 4.2, "carbsG": 29.0, "fatG": 0.9, "fibreG": 1.6 }
+    },
+    {
+      "code": "CD014",
+      "name": "Plain Dosa",
+      "scientificName": null,
+      "localNames": ["Dosa", "Sada Dosa", "Dosai"],
+      "group": "Cooked Indian Dishes",
+      "tags": ["breakfast", "cooked", "dosa", "south indian", "indian"],
+      "per100g": { "energyKcal": 168, "proteinG": 4.0, "carbsG": 29.5, "fatG": 3.7, "fibreG": 1.8 }
+    },
+    {
+      "code": "CD015",
+      "name": "Masala Dosa",
+      "scientificName": null,
+      "localNames": ["Masala Dosa", "Aloo Masala Dosa"],
+      "group": "Cooked Indian Dishes",
+      "tags": ["breakfast", "cooked", "dosa", "masala", "south indian", "indian"],
+      "per100g": { "energyKcal": 175, "proteinG": 3.6, "carbsG": 27.5, "fatG": 5.6, "fibreG": 2.4 }
+    },
+    {
+      "code": "CD016",
+      "name": "Vegetable Sambar",
+      "scientificName": null,
+      "localNames": ["Sambar", "Sambhar"],
+      "group": "Cooked Indian Dishes",
+      "tags": ["breakfast", "lunch", "cooked", "sambar", "dal", "south indian", "indian"],
+      "per100g": { "energyKcal": 56, "proteinG": 2.4, "carbsG": 8.0, "fatG": 1.5, "fibreG": 2.0 }
+    },
+    {
+      "code": "CD017",
+      "name": "Plain Curd (Dahi, Home-set)",
+      "scientificName": null,
+      "localNames": ["Curd", "Dahi", "Yogurt", "Thayir"],
+      "group": "Cooked Indian Dishes",
+      "tags": ["breakfast", "lunch", "snack", "curd", "dahi", "yogurt", "dairy", "protein", "indian"],
+      "per100g": { "energyKcal": 62, "proteinG": 3.4, "carbsG": 4.5, "fatG": 3.2, "fibreG": 0.0 }
+    },
+    {
+      "code": "CD018",
+      "name": "Paneer Bhurji (Scrambled Cottage Cheese)",
+      "scientificName": null,
+      "localNames": ["Paneer Bhurji", "Scrambled Paneer"],
+      "group": "Cooked Indian Dishes",
+      "tags": ["breakfast", "lunch", "dinner", "cooked", "paneer", "protein", "indian"],
+      "per100g": { "energyKcal": 215, "proteinG": 13.5, "carbsG": 4.5, "fatG": 16.0, "fibreG": 1.0 }
+    },
+    {
+      "code": "CD019",
+      "name": "Masala Oats (Cooked Vegetable Oats)",
+      "scientificName": null,
+      "localNames": ["Masala Oats", "Veg Oats", "Savory Oats"],
+      "group": "Cooked Indian Dishes",
+      "tags": ["breakfast", "cooked", "oats", "masala", "indian", "fiber"],
+      "per100g": { "energyKcal": 92, "proteinG": 3.1, "carbsG": 15.2, "fatG": 1.9, "fibreG": 2.5 }
+    },
+    {
+      "code": "CD020",
+      "name": "Moong Sprouts Chaat",
+      "scientificName": null,
+      "localNames": ["Sprouts Chaat", "Sprouts Salad", "Moong Sprouts"],
+      "group": "Cooked Indian Dishes",
+      "tags": ["breakfast", "snack", "sprouts", "moong", "salad", "protein", "indian"],
+      "per100g": { "energyKcal": 78, "proteinG": 5.5, "carbsG": 12.2, "fatG": 0.7, "fibreG": 3.2 }
+    },
+    {
+      "code": "CD021",
+      "name": "Boiled Egg",
+      "scientificName": null,
+      "localNames": ["Anda", "Hard Boiled Egg", "Ubla Anda"],
+      "group": "Cooked Indian Dishes",
+      "tags": ["breakfast", "snack", "egg", "boiled", "protein"],
+      "per100g": { "energyKcal": 155, "proteinG": 12.6, "carbsG": 1.1, "fatG": 10.6, "fibreG": 0.0 }
+    },
+    {
+      "code": "CD022",
+      "name": "Egg Bhurji (Indian Scrambled Eggs)",
+      "scientificName": null,
+      "localNames": ["Anda Bhurji", "Egg Bhurji"],
+      "group": "Cooked Indian Dishes",
+      "tags": ["breakfast", "dinner", "cooked", "egg", "bhurji", "protein", "indian"],
+      "per100g": { "energyKcal": 175, "proteinG": 11.2, "carbsG": 2.6, "fatG": 13.2, "fibreG": 0.6 }
+    },
+    {
+      "code": "CD023",
+      "name": "Vegetable Pulao",
+      "scientificName": null,
+      "localNames": ["Veg Pulao", "Veg Pulav", "Pulao"],
+      "group": "Cooked Indian Dishes",
+      "tags": ["lunch", "dinner", "cooked", "rice", "pulao", "pulav", "indian"],
+      "per100g": { "energyKcal": 135, "proteinG": 2.8, "carbsG": 23.0, "fatG": 3.4, "fibreG": 1.8 }
+    },
+    {
+      "code": "CD024",
+      "name": "Palak Paneer",
+      "scientificName": null,
+      "localNames": ["Spinach Paneer", "Saag Paneer"],
+      "group": "Cooked Indian Dishes",
+      "tags": ["lunch", "dinner", "cooked", "paneer", "spinach", "palak", "protein", "indian"],
+      "per100g": { "energyKcal": 148, "proteinG": 7.8, "carbsG": 5.5, "fatG": 10.6, "fibreG": 2.2 }
+    }
+  ],
+  "measures": {
+    "CD001": [
+      { "name": "1 bowl", "grams": 250, "sourceNote": "Standard home bowl cooked veg dalia" },
+      { "name": "1 katori", "grams": 150, "sourceNote": "Standard 150 ml katori cooked" }
+    ],
+    "CD002": [
+      { "name": "1 bowl", "grams": 250, "sourceNote": "Standard home bowl sweet milk dalia" },
+      { "name": "1 katori", "grams": 150, "sourceNote": "Standard 150 ml katori" }
+    ],
+    "CD003": [
+      { "name": "1 plate", "grams": 180, "sourceNote": "Medium breakfast plate" },
+      { "name": "1 katori", "grams": 100, "sourceNote": "Standard katori cooked poha" }
+    ],
+    "CD004": [
+      { "name": "1 bowl", "grams": 200, "sourceNote": "Standard breakfast bowl" },
+      { "name": "1 katori", "grams": 120, "sourceNote": "Standard katori cooked upma" }
+    ],
+    "CD005": [
+      { "name": "1 bowl", "grams": 250, "sourceNote": "Standard home bowl khichdi" },
+      { "name": "1 katori", "grams": 150, "sourceNote": "Standard 150 ml katori" }
+    ],
+    "CD006": [
+      { "name": "1 katori", "grams": 150, "sourceNote": "Standard 150 ml katori dal" },
+      { "name": "1 bowl", "grams": 220, "sourceNote": "Medium serving bowl" }
+    ],
+    "CD007": [
+      { "name": "1 katori", "grams": 150, "sourceNote": "Standard 150 ml katori dal" },
+      { "name": "1 bowl", "grams": 220, "sourceNote": "Medium serving bowl" }
+    ],
+    "CD008": [
+      { "name": "1 katori", "grams": 150, "sourceNote": "Standard 150 ml katori chole" },
+      { "name": "1 bowl", "grams": 220, "sourceNote": "Medium serving bowl" }
+    ],
+    "CD009": [
+      { "name": "1 katori", "grams": 150, "sourceNote": "Standard 150 ml katori rajma" },
+      { "name": "1 bowl", "grams": 220, "sourceNote": "Medium serving bowl" }
+    ],
+    "CD010": [
+      { "name": "1 medium roti", "grams": 35, "sourceNote": "Cooked whole wheat phulka/chapati" },
+      { "name": "2 medium rotis", "grams": 70, "sourceNote": "Two cooked chapatis" }
+    ],
+    "CD011": [
+      { "name": "1 medium paratha", "grams": 65, "sourceNote": "Home-style tawa paratha" }
+    ],
+    "CD012": [
+      { "name": "1 medium paratha", "grams": 120, "sourceNote": "Home-style stuffed aloo paratha" }
+    ],
+    "CD013": [
+      { "name": "1 medium idli", "grams": 40, "sourceNote": "Standard steamed idli" },
+      { "name": "2 idlis", "grams": 80, "sourceNote": "Two standard idlis" }
+    ],
+    "CD014": [
+      { "name": "1 medium dosa", "grams": 100, "sourceNote": "Standard home-made dosa" }
+    ],
+    "CD015": [
+      { "name": "1 masala dosa", "grams": 180, "sourceNote": "Dosa with potato filling" }
+    ],
+    "CD016": [
+      { "name": "1 katori", "grams": 150, "sourceNote": "Standard 150 ml katori sambar" }
+    ],
+    "CD017": [
+      { "name": "1 katori", "grams": 100, "sourceNote": "Standard katori dahi" },
+      { "name": "1 bowl", "grams": 200, "sourceNote": "Full bowl dahi" }
+    ],
+    "CD018": [
+      { "name": "1 katori", "grams": 120, "sourceNote": "Medium serving of paneer bhurji" }
+    ],
+    "CD019": [
+      { "name": "1 bowl", "grams": 250, "sourceNote": "Standard breakfast bowl masala oats" }
+    ],
+    "CD020": [
+      { "name": "1 bowl", "grams": 150, "sourceNote": "Medium bowl sprouts chaat" }
+    ],
+    "CD021": [
+      { "name": "1 large egg", "grams": 50, "sourceNote": "Edible portion without shell" },
+      { "name": "2 large eggs", "grams": 100, "sourceNote": "Two boiled eggs" }
+    ],
+    "CD022": [
+      { "name": "1 serving (2 eggs)", "grams": 120, "sourceNote": "Two-egg bhurji with onion/tomato" }
+    ],
+    "CD023": [
+      { "name": "1 bowl", "grams": 220, "sourceNote": "Standard bowl veg pulao" }
+    ],
+    "CD024": [
+      { "name": "1 katori", "grams": 150, "sourceNote": "Standard 150 ml katori palak paneer" }
+    ]
+  }
+}

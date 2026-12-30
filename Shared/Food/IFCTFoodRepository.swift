@@ -134,21 +134,36 @@ nonisolated final class IFCTFoodRepository: Sendable {
         self.searchIndex = IFCTFoodSearchIndex(foods: foods)
     }
 
-    convenience init(foodsData: Data, measuresData: Data? = nil) throws {
+    convenience init(
+        foodsData: Data,
+        measuresData: Data? = nil,
+        cookedDishesData: Data? = nil
+    ) throws {
         let decoder = JSONDecoder()
         let foodsEnvelope = try decoder.decode(IFCTFoodsEnvelope.self, from: foodsData)
         let measuresEnvelope = measuresData.flatMap {
             try? decoder.decode(IFCTMeasuresEnvelope.self, from: $0)
         }
+        let cookedEnvelope = cookedDishesData.flatMap {
+            try? decoder.decode(IFCTCookedDishesEnvelope.self, from: $0)
+        }
+        var combinedFoods = foodsEnvelope.foods
+        var combinedMeasures = measuresEnvelope?.measures ?? [:]
+        if let cookedEnvelope {
+            combinedFoods.append(contentsOf: cookedEnvelope.foods)
+            for (code, entries) in cookedEnvelope.measures {
+                combinedMeasures[code, default: []].append(contentsOf: entries)
+            }
+        }
         self.init(
-            foods: foodsEnvelope.foods,
-            measuresByCode: measuresEnvelope?.measures ?? [:],
+            foods: combinedFoods,
+            measuresByCode: combinedMeasures,
             meta: foodsEnvelope.meta,
             measuresMeta: measuresEnvelope?.meta
         )
     }
 
-    /// Loads `foods.json` and `household-measures.json` from `bundle` (`ifct/` subdirectory or root).
+    /// Loads `foods.json`, `household-measures.json`, and optional `cooked-dishes.json` from `bundle` (`ifct/` subdirectory or root).
     /// Returns an empty repository gracefully if bundled resources are absent (e.g., hostless tests).
     convenience init(bundle: Bundle = .main) {
         let foodsURL = bundle.url(forResource: "foods", withExtension: "json", subdirectory: "ifct")
@@ -162,8 +177,16 @@ nonisolated final class IFCTFoodRepository: Sendable {
             ?? bundle.url(forResource: "household-measures", withExtension: "json")
         let measuresData = measuresURL.flatMap { try? Data(contentsOf: $0) }
 
+        let cookedDishesURL = bundle.url(forResource: "cooked-dishes", withExtension: "json", subdirectory: "ifct")
+            ?? bundle.url(forResource: "cooked-dishes", withExtension: "json")
+        let cookedDishesData = cookedDishesURL.flatMap { try? Data(contentsOf: $0) }
+
         do {
-            try self.init(foodsData: foodsData, measuresData: measuresData)
+            try self.init(
+                foodsData: foodsData,
+                measuresData: measuresData,
+                cookedDishesData: cookedDishesData
+            )
         } catch {
             self.init(foods: [])
         }
