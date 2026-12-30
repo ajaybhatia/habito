@@ -103,11 +103,49 @@ nonisolated struct SupabaseAuthClient: AuthClientProtocol, Sendable {
 
     func sessionFromDeepLink(url: URL) async throws -> StoredSession {
         do {
+            if let tokens = Self.extractImplicitTokens(from: url) {
+                let session = try await client.auth.setSession(
+                    accessToken: tokens.accessToken,
+                    refreshToken: tokens.refreshToken
+                )
+                return mapSession(session)
+            }
             let session = try await client.auth.session(from: url)
             return mapSession(session)
         } catch {
             throw mapError(error, fallback: .invalidDeepLink)
         }
+    }
+
+    private static func extractImplicitTokens(from url: URL) -> (accessToken: String, refreshToken: String)? {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return nil
+        }
+
+        var params: [String: String] = [:]
+        if let fragment = components.fragment,
+           let fragmentComponents = URLComponents(string: "?\(fragment)"),
+           let items = fragmentComponents.queryItems {
+            for item in items {
+                if let value = item.value {
+                    params[item.name] = value
+                }
+            }
+        }
+        if let items = components.queryItems {
+            for item in items {
+                if let value = item.value, params[item.name] == nil {
+                    params[item.name] = value
+                }
+            }
+        }
+
+        guard let accessToken = params["access_token"], !accessToken.isEmpty,
+              let refreshToken = params["refresh_token"], !refreshToken.isEmpty
+        else {
+            return nil
+        }
+        return (accessToken, refreshToken)
     }
 
     private func mapSession(_ session: Session) -> StoredSession {
@@ -143,7 +181,7 @@ nonisolated struct SupabaseAuthClient: AuthClientProtocol, Sendable {
                     return .sessionExpired
                 case .weakPassword:
                     return .weakPassword
-                case .emailAddressInvalid:
+                case ErrorCode("email_address_invalid"):
                     return .invalidEmail
                 default:
                     return fallback

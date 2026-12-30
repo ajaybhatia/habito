@@ -131,9 +131,16 @@ struct AccountSection: View {
                 isConfirmingDelete = true
             } label: {
                 HStack(spacing: HabitoSpacing.sm) {
-                    Image(systemName: "trash")
-                        .accessibilityHidden(true)
-                    Text("Delete Account")
+                    if accountSync.isDeletingAccount {
+                        ProgressView()
+                            .controlSize(.small)
+                            .accessibilityHidden(true)
+                        Text("Deleting Account…")
+                    } else {
+                        Image(systemName: "trash")
+                            .accessibilityHidden(true)
+                        Text("Delete Account")
+                    }
                 }
                 .foregroundStyle(Color(.habitCoral))
                 .frame(maxWidth: .infinity, minHeight: HabitoMetrics.minTapTarget, alignment: .leading)

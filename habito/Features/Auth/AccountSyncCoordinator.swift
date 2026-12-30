@@ -51,6 +51,8 @@ final class AccountSyncCoordinator {
     var statusMessage: String?
     var errorMessage: String?
     var syncErrorMessage: String?
+    var awaitingConfirmationEmail: String?
+    var isDeletingAccount = false
     var isBusy: Bool
     var lastBackupSummary: String?
     var backupErrorMessage: String?
@@ -133,6 +135,7 @@ final class AccountSyncCoordinator {
         isBusy = true
         errorMessage = nil
         statusMessage = nil
+        awaitingConfirmationEmail = nil
         defer { isBusy = false }
 
         await awaitPendingSignOut()
@@ -141,9 +144,11 @@ final class AccountSyncCoordinator {
             let result = try await authService.signUp(email: email, password: password)
             switch result {
             case .signedIn(let newSession):
+                awaitingConfirmationEmail = nil
                 handleAuthenticatedSession(newSession)
             case .confirmationRequired(let confirmedEmail):
-                statusMessage = "Check \(confirmedEmail) to confirm your account."
+                awaitingConfirmationEmail = confirmedEmail
+                statusMessage = "Check your email (\(confirmedEmail)) to verify your account, then return here to sign in."
             }
         } catch let authError as AuthError {
             errorMessage = authError.errorDescription
@@ -162,6 +167,7 @@ final class AccountSyncCoordinator {
         errorMessage = nil
         statusMessage = nil
         syncErrorMessage = nil
+        awaitingConfirmationEmail = nil
 
         startSignOutTask()
     }
@@ -205,9 +211,13 @@ final class AccountSyncCoordinator {
 
     func deleteAccount(eraseLocalData: Bool) async {
         isBusy = true
+        isDeletingAccount = true
         errorMessage = nil
-        statusMessage = nil
-        defer { isBusy = false }
+        statusMessage = "Deleting account..."
+        defer {
+            isDeletingAccount = false
+            isBusy = false
+        }
 
         await awaitPendingSignOut()
 
@@ -230,10 +240,13 @@ final class AccountSyncCoordinator {
             syncErrorMessage = nil
             statusMessage = "Account deleted."
         } catch let authError as AuthError {
+            statusMessage = nil
             errorMessage = authError.errorDescription
         } catch let storeError as StoreError {
+            statusMessage = nil
             errorMessage = storeError.errorDescription
         } catch {
+            statusMessage = nil
             errorMessage = AuthError.deleteFailed.errorDescription
         }
     }

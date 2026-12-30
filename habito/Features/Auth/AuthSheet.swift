@@ -69,38 +69,70 @@ struct AuthSheet: View {
                     }
                 }
 
-                if let statusMessage = coordinator.statusMessage, !statusMessage.isEmpty {
+                if let confirmedEmail = coordinator.awaitingConfirmationEmail, mode == .createAccount {
                     Section {
-                        Text(statusMessage)
-                            .font(.footnote)
-                            .foregroundStyle(Color(.habitoTextSecondary))
-                    }
-                }
+                        VStack(alignment: .leading, spacing: HabitoSpacing.sm) {
+                            Label("Check Your Email", systemImage: "envelope.badge.fill")
+                                .font(.headline)
+                                .foregroundStyle(.tint)
 
-                Section {
-                    Button {
-                        Task {
-                            await submit()
-                        }
-                    } label: {
-                        HStack {
-                            Spacer()
-                            if coordinator.isBusy {
-                                ProgressView()
-                                    .accessibilityHidden(true)
+                            Text("We sent a verification link to \(confirmedEmail). Open the link in your email to verify your account, then come back here to sign in.")
+                                .font(.subheadline)
+                                .foregroundStyle(Color(.habitoTextPrimary))
+
+                            Button {
+                                password = ""
+                                coordinator.awaitingConfirmationEmail = nil
+                                coordinator.errorMessage = nil
+                                coordinator.statusMessage = nil
+                                mode = .signIn
+                            } label: {
+                                Text("Go to Sign In")
+                                    .fontWeight(.semibold)
+                                    .frame(maxWidth: .infinity, minHeight: HabitoMetrics.minTapTarget)
                             }
-                            Text(mode.title)
-                                .fontWeight(.semibold)
-                            Spacer()
+                            .buttonStyle(.borderedProminent)
+                            .padding(.top, HabitoSpacing.xs)
+                            .accessibilityIdentifier("auth.goToSignIn")
                         }
-                        .frame(minHeight: HabitoMetrics.minTapTarget)
+                        .padding(.vertical, HabitoSpacing.xs)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("auth.confirmationNotice")
                     }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(coordinator.isBusy)
-                    .accessibilityIdentifier("auth.submit")
+                } else {
+                    if let statusMessage = coordinator.statusMessage, !statusMessage.isEmpty {
+                        Section {
+                            Label(statusMessage, systemImage: "info.circle.fill")
+                                .font(.footnote)
+                                .foregroundStyle(Color(.habitoTextSecondary))
+                        }
+                    }
+
+                    Section {
+                        Button {
+                            Task {
+                                await submit()
+                            }
+                        } label: {
+                            HStack {
+                                Spacer()
+                                if coordinator.isBusy {
+                                    ProgressView()
+                                        .accessibilityHidden(true)
+                                }
+                                Text(mode.title)
+                                    .fontWeight(.semibold)
+                                Spacer()
+                            }
+                            .frame(minHeight: HabitoMetrics.minTapTarget)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(coordinator.isBusy)
+                        .accessibilityIdentifier("auth.submit")
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: HabitoSpacing.xs, leading: 0, bottom: HabitoSpacing.xs, trailing: 0))
                 }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: HabitoSpacing.xs, leading: 0, bottom: HabitoSpacing.xs, trailing: 0))
 
                 if mode == .signIn {
                     Section {
@@ -137,10 +169,12 @@ struct AuthSheet: View {
         .onChange(of: mode) { _, _ in
             coordinator.errorMessage = nil
             coordinator.statusMessage = nil
+            coordinator.awaitingConfirmationEmail = nil
         }
         .onDisappear {
             coordinator.errorMessage = nil
             coordinator.statusMessage = nil
+            coordinator.awaitingConfirmationEmail = nil
         }
         .accessibilityIdentifier("auth.sheet")
     }

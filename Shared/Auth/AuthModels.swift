@@ -62,7 +62,7 @@ nonisolated enum AuthError: Error, LocalizedError, Sendable, Equatable {
         case .sessionExpired:
             "Your session has expired. Sign in again."
         case .invalidDeepLink:
-            "This authentication link is invalid or expired."
+            "This authentication link is invalid or expired. If you already verified your email, try signing in."
         case .networkUnavailable:
             "Network unavailable. Check your connection and try again."
         case .deleteFailed:
