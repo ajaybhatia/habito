@@ -9,6 +9,8 @@ struct FoodSearchSheet: View {
     let onOpenBarcode: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.appEnvironment) private var appEnvironment
+    @Environment(AccountSyncCoordinator.self) private var accountSync
     @Query(
         filter: #Predicate<CustomFood> { $0.deletedAt == nil },
         sort: \CustomFood.name,
@@ -22,6 +24,9 @@ struct FoodSearchSheet: View {
     @State private var isSearchingOFF = false
     @State private var hasSearchedOFF = false
     @State private var offErrorMessage: String?
+    @State private var isEstimatingAI = false
+    @State private var aiErrorMessage: String?
+    @State private var pendingEstimate: FoodEstimate?
     @State private var loggingTarget: FoodLogTarget?
     @State private var showCustomEditor = false
     @State private var pendingCustomFood: CustomFood?
@@ -92,9 +97,41 @@ struct FoodSearchSheet: View {
                         }
                     }
                 } header: {
-                    Text("IFCT 2017 (Offline)")
+                    Text("Offline Foods (IFCT & Indian Dishes)")
                 } footer: {
-                    Text("ICMR-NIN Indian Food Composition Tables 2017 • Values per 100 g")
+                    Text("Curated cooked Indian dishes + ICMR-NIN IFCT 2017 • Values per 100 g")
+                }
+
+                Section {
+                    Button {
+                        Task { await estimateWithAI() }
+                    } label: {
+                        HStack(spacing: HabitoSpacing.sm) {
+                            if isEstimatingAI {
+                                ProgressView()
+                            } else {
+                                Image(systemName: "sparkles")
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                            Text(isEstimatingAI ? "Estimating nutrition with AI…" : "Estimate with AI")
+                                .foregroundStyle(Color(.habitoTextPrimary))
+                            Spacer()
+                        }
+                        .frame(minHeight: HabitoMetrics.minTapTarget)
+                    }
+                    .disabled(isEstimatingAI || trimmedQuery.count < FoodEstimatorClient.minQueryLength)
+                    .accessibilityIdentifier("diet.search.aiEstimateButton")
+
+                    if let aiErrorMessage {
+                        Text(aiErrorMessage)
+                            .font(.subheadline)
+                            .foregroundStyle(.red)
+                            .accessibilityIdentifier("diet.search.aiError")
+                    }
+                } header: {
+                    Text("AI Estimate (Optional)")
+                } footer: {
+                    Text("Powered by Gemini via your Supabase project. Review and edit before saving.")
                 }
 
                 Section {
@@ -193,6 +230,7 @@ struct FoodSearchSheet: View {
                 hasSearchedOFF = false
                 offErrorMessage = nil
                 offResults = []
+                aiErrorMessage = nil
             }
             .onChange(of: repository?.foods.count) { _, _ in
                 runIFCTSearch()
@@ -229,6 +267,7 @@ struct FoodSearchSheet: View {
             .sheet(
                 isPresented: $showCustomEditor,
                 onDismiss: {
+                    pendingEstimate = nil
                     if let saved = pendingCustomFood {
                         pendingCustomFood = nil
                         loggingTarget = .custom(saved)
@@ -239,6 +278,7 @@ struct FoodSearchSheet: View {
                     deviceID: deviceID,
                     existingFood: nil,
                     initialName: trimmedQuery,
+                    initialEstimate: pendingEstimate,
                     onSaved: { saved in
                         pendingCustomFood = saved
                     }
@@ -307,6 +347,29 @@ struct FoodSearchSheet: View {
             return
         }
         ifctResults = repository.search(query, limit: 50)
+    }
+
+    private func estimateWithAI() async {
+        guard trimmedQuery.count >= FoodEstimatorClient.minQueryLength else { return }
+        guard let accessToken = accountSync.session?.accessToken else {
+            aiErrorMessage = FoodEstimateError.notSignedIn.errorDescription
+            return
+        }
+
+        isEstimatingAI = true
+        aiErrorMessage = nil
+        defer { isEstimatingAI = false }
+
+        let client = FoodEstimatorClient(environment: appEnvironment)
+        do {
+            let estimate = try await client.estimate(query: trimmedQuery, accessToken: accessToken)
+            pendingEstimate = estimate
+            showCustomEditor = true
+        } catch let error as LocalizedError {
+            aiErrorMessage = error.errorDescription ?? FoodEstimateError.serviceUnavailable.errorDescription
+        } catch {
+            aiErrorMessage = FoodEstimateError.serviceUnavailable.errorDescription
+        }
     }
 
     private func searchOpenFoodFacts() async {

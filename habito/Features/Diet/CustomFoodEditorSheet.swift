@@ -5,6 +5,7 @@ struct CustomFoodEditorSheet: View {
     let deviceID: String
     let existingFood: CustomFood?
     var initialName: String = ""
+    var initialEstimate: FoodEstimate? = nil
     var onSaved: ((CustomFood) -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
@@ -46,7 +47,11 @@ struct CustomFoodEditorSheet: View {
                 } header: {
                     Text("Nutrition per Serving")
                 } footer: {
-                    Text("Existing diary entries keep their saved nutrition snapshot and will not change when you edit this food.")
+                    if let note = initialEstimate?.note, !note.isEmpty {
+                        Text("AI estimate: \(note) Review values before saving. Existing diary entries keep their saved nutrition snapshot.")
+                    } else {
+                        Text("Existing diary entries keep their saved nutrition snapshot and will not change when you edit this food.")
+                    }
                 }
 
                 if let errorMessage {
@@ -107,6 +112,14 @@ struct CustomFoodEditorSheet: View {
             proteinText = DietFormatting.formatMacro(food.protein)
             carbsText = DietFormatting.formatMacro(food.carbs)
             fatText = DietFormatting.formatMacro(food.fat)
+        } else if let estimate = initialEstimate {
+            name = estimate.name
+            servingName = estimate.servingName
+            servingGramsText = DietFormatting.formatGramsNumber(estimate.servingGrams)
+            kcalText = String(format: "%.0f", estimate.kcal)
+            proteinText = DietFormatting.formatMacro(estimate.protein)
+            carbsText = DietFormatting.formatMacro(estimate.carbs)
+            fatText = DietFormatting.formatMacro(estimate.fat)
         } else if !initialName.isEmpty {
             name = initialName
         }
